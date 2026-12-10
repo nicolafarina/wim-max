@@ -108,6 +108,14 @@ local function positionUnreadFill(controls, tab, family)
 end
 
 local function makeControls(tab)
+    local click = tab:GetScript("OnClick")
+    tab:SetScript("OnClick", function(self, button, ...)
+        if button == "RightButton" and addon.ConfirmWindowClose(self.childObj) then
+            self:UnlockHighlight()
+            return
+        end
+        return click(self, button, ...)
+    end)
     local controls = CreateFrame("Frame", nil, tab)
     controls:SetAllPoints()
     controls:EnableMouse(false)

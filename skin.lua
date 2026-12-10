@@ -24,12 +24,18 @@ end
 
 local path = "Interface\\AddOns\\WIM_Max\\Textures\\"
 
--- The textbox stroke begins at texel 42 in each 64-texel corner,
--- rendered at 18 UI units. Align button art, including its alpha inset.
+-- Bounds of the single-line text box in the 256-texel skin artwork.
+local cornerWidth, cornerHeight = 18, 38
+local boxArt = {
+    size = 256, left = 42, right = 214, top = 200, bottom = 239,
+    scaleX = cornerWidth / 64, scaleY = cornerHeight / 64,
+}
+addon.maxTextboxArt = boxArt
 local resizeArea = 13
-local contentInset = 42 * 18 / 64
+local contentInset = boxArt.left * boxArt.scaleX
 local closeOffset = 23 * 2 / 32 - contentInset
 local arrowOffset = 18 * 6 / 64 - contentInset
+addon.maxPortraitTopOffset = 2
 WIM.RegisterSkin({
     title = "WIM Max",
     version = C_AddOns.GetAddOnMetadata("WIM_Max", "Version"),
@@ -42,8 +48,8 @@ WIM.RegisterSkin({
         backdrop = {
             top_left     = { width = 18, height = 51 },
             top_right    = { width = 18, height = 51 },
-            bottom_left  = { width = 18, height = 38 },
-            bottom_right = { width = 18, height = 38 },
+            bottom_left  = { width = cornerWidth, height = cornerHeight },
+            bottom_right = { width = cornerWidth, height = cornerHeight },
         },
         widgets = {
             -- Small class portrait in the header, rather than the
@@ -51,7 +57,7 @@ WIM.RegisterSkin({
             class_icon = {
                 width = 48, height = 48,
                 is_round = false,
-                points = { {"TOPLEFT", "window", "TOPLEFT", 1, 2} },
+                points = { {"TOPLEFT", "window", "TOPLEFT", 1, addon.maxPortraitTopOffset} },
             },
             -- The 28-unit highlight fits inside the 36-unit roster ring.
             chat_info = {
@@ -326,9 +332,13 @@ local function attachWindowAlert(window)
     rimFade:SetToAlpha(0.90)
     rimFade:SetDuration(0.8)
     rimFade:SetSmoothing("IN_OUT")
-    local function clearRim()
+    local function hideRim()
         rimPulse:Stop()
         rim:Hide()
+    end
+    local function clearRim()
+        window.wimMaxUnreadForClose = nil
+        hideRim()
     end
     window.wimMaxClearUnreadRim = clearRim
     -- GetTime is constant within a frame. WIM can show and autofocus
@@ -345,7 +355,7 @@ local function attachWindowAlert(window)
         if not rimPulse:IsPlaying() then rimPulse:Play() end
     end)
     local function markRead()
-        if rim:IsShown() and chat:AtBottom() then clearRim() end
+        if window.wimMaxUnreadForClose and chat:AtBottom() then clearRim() end
     end
     for _, target in ipairs({window, chat, widgets.msg_box}) do
         target:HookScript("OnMouseDown", markRead)
@@ -360,7 +370,7 @@ local function attachWindowAlert(window)
         if not addon.IsBackgroundTab(window) then clearRim() end
     end)
     local function onWheel()
-        if not rim:IsShown() then return end
+        if not window.wimMaxUnreadForClose then return end
         if not arrivedAboveBottom or chat:AtBottom() then clearRim() end
     end
     window:HookScript("OnMouseWheel", onWheel)
@@ -377,6 +387,7 @@ local function attachWindowAlert(window)
         if not addon.SkinFamily() then return end
         arrivedAboveBottom = not chat:AtBottom()
         local reason = shouldFlash()
+        if reason then window.wimMaxUnreadForClose = true end
         if reason and addon.Option(reason) then
             alertOption = reason
             -- Keep the alert active until the user reaches the message.
@@ -411,13 +422,14 @@ local function attachWindowAlert(window)
     end
     window.wimMaxStyleAlert = style
     alerts[window] = function()
-        if alertOption and not addon.Option(alertOption) then clearRim() end
+        if alertOption and not addon.Option(alertOption) then hideRim() end
     end
     rim:RegisterEvent("GLOBAL_MOUSE_DOWN")
     rim:SetScript("OnEvent", function()
-        if not rim:IsVisible() then return end
+        if not window.wimMaxUnreadForClose or not window:IsVisible() then return end
         local target = WIM.utils.compat.GetMouseTopFocus()
         while target and target ~= window do
+            if target == widgets.close and (addon.Option("confirmCloseUnread") or addon.Option("confirmCloseDraft")) then return end
             if target == widgets.close or target == widgets.history or target == widgets.shortcuts then
                 clearRim()
                 return
@@ -606,6 +618,7 @@ local function attachScrollThumb(window)
         strip:SetFrameLevel(jump:GetFrameLevel())
         strip:EnableMouse(false)
         local meter = CreateFrame("Frame", nil, strip)
+        meter.parentWindow = window
         meter:SetPoint("LEFT", 1, 0)
         meter:SetHeight(18)
         meter:EnableMouse(true)
@@ -1237,6 +1250,7 @@ local function watchHeaderClick(window, button)
     if not button or button.wimMaxReadHook then return end
     button.wimMaxReadHook = true
     button:HookScript("OnMouseDown", function()
+        if button == window.widgets.close and (addon.Option("confirmCloseUnread") or addon.Option("confirmCloseDraft")) then return end
         if window.wimMaxClearUnreadRim then window.wimMaxClearUnreadRim() end
     end)
 end

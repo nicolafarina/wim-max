@@ -1,6 +1,28 @@
 # Changelog
 
 <!-- For each new release, use New features, Changes and improvements, and Fixes in that order. Include only sections with entries. -->
+<!-- Describe what players will notice. Mention a setting only when the setting itself is the change or players need it to use the feature. -->
+<!-- Compare each release with the previous published version. Omit regressions introduced and fixed between releases. -->
+
+## 1.0.0-beta.4
+
+2026-12-10 (r362)
+
+### New features
+
+- **Draft and close confirmations.** WIM Max asks before discarding an unsent draft when you press Esc in the text box or close the conversation. You can also get a reminder when closing a conversation with unread messages.
+
+### Changes and improvements
+
+- The contact status ring in the Max skin now has smoother edges.
+- Updated the tested WIM version to 3.20.2.
+
+### Fixes
+
+- Fixed text box resizing and unwanted window fading in the Max skin.
+- Contact, guild, and group status tooltips now line up above the chat window in all supported skins.
+- Fixed a Lua error that could occur when logging in or reloading the UI. Thanks to Rambomst (#1).
+- Adjusted when What’s New opens after an update.
 
 ## 1.0.0-beta.3
 

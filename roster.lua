@@ -62,13 +62,15 @@ local function setArc(tex, first, last, status)
 end
 
 local function hideTooltip(button)
-    if button.wimMaxRosterTip and GameTooltip:IsOwned(button) then GameTooltip:Hide() end
+    local anchor = button.wimMaxRosterTip
+    if anchor and GameTooltip:IsOwned(anchor) then GameTooltip:Hide() end
     button.wimMaxRosterTip = nil
 end
 
 local function tooltip(window, list, totals, total)
     local button = window.widgets.chat_info
-    GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+    local anchor = addon.GetStatusTooltipAnchor(window)
+    if not GameTooltip:IsOwned(anchor) then GameTooltip:SetOwner(anchor, "ANCHOR_RIGHT") end
     GameTooltip:SetText(window.widgets.from:GetText() or "")
     if list and #list <= 5 then
         for _, member in ipairs(list) do
@@ -92,7 +94,7 @@ local function tooltip(window, list, totals, total)
         end
     end
     GameTooltip:Show()
-    button.wimMaxRosterTip = true
+    button.wimMaxRosterTip = anchor
 end
 
 local function rosterSummary(kind)

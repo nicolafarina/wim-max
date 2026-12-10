@@ -1,6 +1,6 @@
 local folder, addon = ...
 local defaults = {
-    showWhatsNew = true,
+    showWhatsNew = true, confirmCloseDraft = true, confirmCloseUnread = true, closePopupPosition = "window",
     showMinimap = true, minimapAngle = 220,
     showPin = true, keepVisibleDefault = false, alwaysGroupHeaderButtons = true,
     hideGuild = true, alwaysResize = true, presenceBorder = true, showJump = true,
@@ -12,6 +12,11 @@ local defaults = {
 }
 local function db()
     WIMMaxDB = WIMMaxDB or {}
+    if WIMMaxDB.confirmClose ~= nil then
+        if WIMMaxDB.confirmCloseDraft == nil then WIMMaxDB.confirmCloseDraft = WIMMaxDB.confirmClose end
+        if WIMMaxDB.confirmCloseUnread == nil then WIMMaxDB.confirmCloseUnread = WIMMaxDB.confirmClose end
+        WIMMaxDB.confirmClose = nil
+    end
     if WIMMaxDB.draftReminder ~= nil then
         if WIMMaxDB.draftReminder == false then WIMMaxDB.draftBorder = false end
         WIMMaxDB.draftReminder = nil
@@ -272,7 +277,8 @@ startup:SetScript("OnEvent", function(self, event, name)
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
         self:UnregisterEvent(event)
-        addon.CheckReleaseNotes()
+        -- Show the dialog after the client finishes dispatching world-entry handlers.
+        C_Timer.After(0, addon.CheckReleaseNotes)
         local message = startupNotice()
         if message then DEFAULT_CHAT_FRAME:AddMessage("|cffffd100WIM Max:|r " .. message, 1, 1, 1) end
     end
@@ -411,6 +417,11 @@ wimLink:SetPoint("TOPLEFT", thanks, "BOTTOMLEFT", 0, -6)
 local general = page("General")
 check(general, "showMinimap", "Show minimap button")
 check(general, "showWhatsNew", "Show What's New after updates")
+general:section("Confirmations")
+check(general, "confirmCloseDraft", "Confirm before discarding an unsent draft")
+check(general, "confirmCloseUnread", "Confirm before closing a conversation with unread messages")
+menu(general, "closePopupPosition", "Popup position", {{"screen","Top of screen"},{"window","Chat window center"}}, 0,
+    function() return addon.Option("confirmCloseDraft") or addon.Option("confirmCloseUnread") end)
 general:watch(addon.RefreshReleaseNotesControls)
 addon.RefreshNewsOptions = function() if general.panel:IsShown() then general:refresh() end end
 

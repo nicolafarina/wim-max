@@ -2,40 +2,59 @@ local _, addon = ...
 if not addon.hasWIM then return end
 
 function addon.AttachInputLayout(win, box, send, separator, picker)
+    local sideInset, bottomInset, singleHeight = 20, 12, 18
+    local function expansionMargin(extraHeight)
+        return extraHeight > 0 and 2 or 0
+    end
     local row = CreateFrame("Frame", nil, win)
-    row:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 20, 12)
-    row:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -20, 12)
-    row:SetHeight(18)
+    row.parentWindow = win
+    row:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", sideInset, bottomInset)
+    row:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -sideInset, bottomInset)
+    row:SetHeight(singleHeight)
     -- Include the padding painted around the input row.
     row:SetHitRectInsets(-9, -9, -5, -3)
     local function focusInput(_, button)
-        if button == "LeftButton" and box:IsVisible() and box:IsMouseEnabled() then
-            box:SetFocus()
-        end
+        if button ~= "LeftButton" or box:HasFocus() or not box:IsVisible() or not box:IsMouseEnabled() then return end
+        local family = addon.SkinFamily()
+        if family == "WIM Max" or family == "WIM Classic" then box:SetFocus() end
     end
+    -- A click on a line of text goes to the edit box itself. Keep native caret and selection handling.
+    box:HookScript("OnMouseDown", focusInput)
     row:SetScript("OnMouseDown", focusInput)
+    -- The window itself can receive a click over the empty input. In multiline
+    -- mode only its visible row counts, even when the scroll child is taller.
+    win:HookScript("OnMouseDown", function(self, button)
+        if button ~= "LeftButton" or self.type ~= "whisper" or WIM.utils.compat.GetMouseTopFocus() ~= self then return end
+        if (send:IsVisible() and send:IsMouseOver()) or (picker:IsVisible() and picker:IsMouseOver()) then return end
+        local field = addon.SkinFamily() == "WIM Max" and row or box
+        if field:IsMouseOver() then focusInput(self, button) end
+    end)
     row:EnableMouse(false)
     local view = CreateFrame("ScrollFrame", nil, win)
     view.parentWindow = win
     view:SetClipsChildren(true)
     view:Hide()
-    local background = CreateFrame("Frame", nil, win, "BackdropTemplate")
-    background:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8", edgeFile="Interface\\Buttons\\WHITE8X8", edgeSize=1})
-    background:SetBackdropColor(0.06, 0.05, 0.04, 1)
-    background:SetBackdropBorderColor(0.57, 0.47, 0.31)
-    background:SetPoint("TOPLEFT", row, -9, 5)
-    background:SetPoint("BOTTOMRIGHT", row, 9, -5)
+    local background = CreateFrame("Frame", nil, win)
+    background:EnableMouse(false)
+    background:SetClipsChildren(true)
+    -- Sample across the same three columns as the single-line artwork.
+    -- Clip out the outer window rim, leaving clear space around the text box.
+    local art = addon.maxTextboxArt
+    local top = (art.size - art.top) * art.scaleY - bottomInset - singleHeight
+    local bottom = (art.size - art.bottom) * art.scaleY - bottomInset
+    local clipInset = 32 * art.scaleX
+    background:SetPoint("TOPLEFT", row, clipInset - sideInset, top + art.scaleY)
+    background:SetPoint("BOTTOMRIGHT", row, sideInset - clipInset, bottom - art.scaleY)
     background:Hide()
-    local lowerMargin = background:CreateTexture(nil, "BACKGROUND")
-    lowerMargin:SetColorTexture(0.10, 0.085, 0.065, 1)
-    lowerMargin:SetPoint("TOPLEFT", background, "BOTTOMLEFT")
-    lowerMargin:SetPoint("TOPRIGHT", background, "BOTTOMRIGHT")
-    lowerMargin:SetHeight(2)
+    local canvas = CreateFrame("Frame", nil, background)
+    canvas:EnableMouse(false)
+    canvas:SetPoint("TOPLEFT", row, -sideInset, top)
+    canvas:SetPoint("BOTTOMRIGHT", row, sideInset, bottom)
+    win.wimMaxExpandedBackground = canvas
     -- This border inherits the same animation as the send arrow.
-    local draftBorder = CreateFrame("Frame", nil, send:GetParent(), "BackdropTemplate")
-    draftBorder:SetAllPoints(background)
-    draftBorder:SetBackdrop({edgeFile="Interface\\Buttons\\WHITE8X8", edgeSize=1})
-    draftBorder:SetBackdropBorderColor(1, 0.79, 0.43, 1)
+    local draftBorder = CreateFrame("Frame", nil, send:GetParent())
+    draftBorder:EnableMouse(false)
+    draftBorder:SetAllPoints(canvas)
     draftBorder:Hide()
     win.wimMaxExpandedDraftBorder = draftBorder
     local marks = CreateFrame("Frame", nil, win)
@@ -71,9 +90,24 @@ function addon.AttachInputLayout(win, box, send, separator, picker)
         if withPicker then picker:SetPoint("LEFT", box, "RIGHT", rightGap + 1, 0) end
     end
     local follow = false
+    -- Group chats use WIM's own history and scroll buttons. Keep their lower
+    -- edges at the skin's original distance above the first line of input.
+    local function layoutGroupOutput()
+        local widgets = WIM.GetSelectedSkin().message_window.widgets
+        for _, name in ipairs({"chat_display", "scroll_down"}) do
+            for _, point in ipairs(widgets[name].points) do
+                if point[1] == "BOTTOMRIGHT" then
+                    win.widgets[name]:SetPoint("BOTTOMRIGHT", row, "TOPRIGHT",
+                        point[4] + sideInset, point[5] - bottomInset - singleHeight)
+                    break
+                end
+            end
+        end
+    end
     local function grow(amount)
         if extra == amount then return end
-        local delta = amount - extra
+        -- The input row also moves up by its bottom margin on the first wrap.
+        local delta = amount - extra + (expansionMargin(amount) - expansionMargin(extra))
         extra = amount
         win:SetHeight(win:GetHeight() + delta)
     end
@@ -88,14 +122,16 @@ function addon.AttachInputLayout(win, box, send, separator, picker)
         if active then
             view.lineHeight = line
             local lines = inner and inner:GetNumLines() or math.ceil(box:GetHeight()/line)
-            grow(math.max(0, math.min(lines, addon.Option("maxInputLines")) - 1) * line)
-            if math.abs(row:GetHeight() - (18 + extra)) > 0.01 then row:SetHeight(18 + extra) end
-            local padding = math.max(0, 18 - line)
+            local amount = math.max(0, math.min(lines, addon.Option("maxInputLines")) - 1) * line
+            local followBottom = amount ~= extra and win.type == "chat" and win.widgets.chat_display:AtBottom()
+            grow(amount)
+            if math.abs(row:GetHeight() - (singleHeight + extra)) > 0.01 then row:SetHeight(singleHeight + extra) end
+            local padding = math.max(0, singleHeight - line)
             local inset = math.min(padding, math.floor(padding / 2 + 0.5))
-            local bottomInset = extra > 0 and padding - inset or 0
-            if view.bottomInset ~= bottomInset then
-                view.bottomInset = bottomInset
-                view:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", rightInset, bottomInset)
+            local textBottomInset = extra > 0 and padding - inset or 0
+            if view.bottomInset ~= textBottomInset then
+                view.bottomInset = textBottomInset
+                view:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", rightInset, textBottomInset)
             end
             if view.textInset ~= inset then
                 view.textInset = inset
@@ -104,25 +140,18 @@ function addon.AttachInputLayout(win, box, send, separator, picker)
             if win.wimMaxExpandedInput ~= (extra > 0) then
                 win.wimMaxExpandedInput = extra > 0
                 addon.SyncExpandedArtwork(win)
+                if send.refresh then send.refresh() end
             end
             addon.SyncTextboxFocus(win)
-            local margin = extra > 0 and 2 or 0
+            local margin = expansionMargin(extra)
             if row.margin ~= margin then
                 row.margin = margin
-                row:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 20, 12 + margin)
-                row:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -20, 12 + margin)
+                row:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", sideInset, bottomInset + margin)
+                row:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -sideInset, bottomInset + margin)
             end
+            if followBottom then win.widgets.chat_display:ScrollToBottom() end
             separator:SetHeight(13 + extra)
             background:SetShown(extra > 0)
-            if extra > 0 then
-                local c = addon.Option("accent")
-                local r, g, b = 0.57, 0.47, 0.31
-                if c then r, g, b = unpack(c) end
-                if box:HasFocus() and addon.Option("highlightTextbox") then
-                    r, g, b = 0.22 + 0.78*r, 0.22 + 0.78*g, 0.22 + 0.78*b
-                end
-                background:SetBackdropBorderColor(r, g, b)
-            end
             if win.wimMaxFooter then win.wimMaxFooter() end
         end
         first:ClearAllPoints()
@@ -232,6 +261,7 @@ function addon.AttachInputLayout(win, box, send, separator, picker)
         if active and width > 0 and math.abs(box:GetWidth()-width)>0.1 then box:SetWidth(width) end
         queue()
     end)
+    view:EnableMouse(true)
     view:SetScript("OnMouseDown", focusInput)
     view:EnableMouseWheel(true)
     view:SetScript("OnMouseWheel", function(_, delta)
@@ -242,10 +272,11 @@ function addon.AttachInputLayout(win, box, send, separator, picker)
     return function(withPicker)
         if layingOut then return end
         layingOut = true
-        local max = addon.SkinFamily() == "WIM Max"
+        local family = addon.SkinFamily()
+        local max = family == "WIM Max"
         local wanted = max and addon.Option("maxMultiline")
         local input = win.wimChrome and win.wimChrome.input
-        if addon.SkinFamily() == "WIM Modern" and input and input.scroll and not input.scroll.wimMaxArrowHook then
+        if family == "WIM Modern" and input and input.scroll and not input.scroll.wimMaxArrowHook then
             input.scroll.wimMaxArrowHook = true
             input.scroll:HookScript("OnVerticalScroll", queue)
             input.scroll:HookScript("OnScrollRangeChanged", queue)
@@ -258,16 +289,20 @@ function addon.AttachInputLayout(win, box, send, separator, picker)
             win.wimMaxInputView = row
             view:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -(view.textInset or 0))
             view:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", rightInset, view.bottomInset or 0)
-            view:SetFrameLevel(win.widgets.Backdrop:GetFrameLevel()+3)
+            view:SetFrameLevel(math.max(win:GetFrameLevel(), win.widgets.Backdrop:GetFrameLevel()) + 3)
             background:SetFrameLevel(view:GetFrameLevel()-1)
-            row:SetHeight(18 + extra)
+            canvas:SetFrameLevel(background:GetFrameLevel())
+            row:SetHeight(singleHeight + extra)
             view:Show()
             if view:GetScrollChild() ~= box then view:SetScrollChild(box) end
             box.GetParent = owner
             if not box:IsMultiLine() then box:SetMultiLine(true) end
             box:ClearAllPoints()
             box:SetPoint("TOPLEFT", view)
-            box:SetWidth(math.max(1,view:GetWidth()))
+            local width = view:GetWidth()
+            if width <= 0 then width = win:GetWidth() - 2 * sideInset + rightInset end
+            box:SetWidth(math.max(1, width))
+            if box:GetHeight() < 1 then box:SetHeight(select(2, box:GetFont()) or singleHeight) end
             box:SetFrameLevel(view:GetFrameLevel()+1)
             send:GetParent():SetParent(win)
             send:GetParent():SetFrameLevel(box:GetFrameLevel()+4)
@@ -292,7 +327,7 @@ function addon.AttachInputLayout(win, box, send, separator, picker)
                 end
                 box:SetFrameLevel(win.widgets.Backdrop:GetFrameLevel() + 1)
                 box:SetMultiLine(false)
-                if max or addon.SkinFamily() == "WIM Classic" or select(2, box:GetPoint(1)) == view then
+                if max or family == "WIM Classic" or select(2, box:GetPoint(1)) == view then
                     box:ClearAllPoints()
                     local points = WIM.GetSelectedSkin().message_window.widgets.msg_box.points
                     for _, point in ipairs(points) do
@@ -310,13 +345,17 @@ function addon.AttachInputLayout(win, box, send, separator, picker)
             send:SetPoint("RIGHT", box, "RIGHT", 4, 1)
             grow(0)
         end
+        if not wanted and (max or family == "WIM Classic") and box:GetFrameLevel() <= win:GetFrameLevel() then
+            box:SetFrameLevel(win:GetFrameLevel() + 1)
+        end
         if max then
             if not wanted then
-                row:SetHeight(18)
+                row:SetHeight(singleHeight)
                 row.margin = 0
-                row:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 20, 12)
-                row:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -20, 12)
+                row:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", sideInset, bottomInset)
+                row:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -sideInset, bottomInset)
             end
+            if win.type == "chat" then layoutGroupOutput() end
             -- Keep text selection and the footer buttons above the padding.
             row:SetFrameLevel(math.max(0, (wanted and view or box):GetFrameLevel() - 1))
         end

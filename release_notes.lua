@@ -2,6 +2,23 @@
 local _, addon = ...
 addon.releaseHistory = {
     {
+        version = "1.0.0-beta.4",
+        date = "December 10, 2026",
+        build = "r362",
+        blocks = {
+            {"heading", "New features"},
+            {"bullet", "|cffffd98aDraft and close confirmations.|r WIM Max asks before discarding an unsent draft when you press Esc in the text box or close the conversation. You can also get a reminder when closing a conversation with unread messages."},
+            {"heading", "Changes and improvements"},
+            {"bullet", "The contact status ring in the Max skin now has smoother edges."},
+            {"bullet", "Updated the tested WIM version to 3.20.2."},
+            {"heading", "Fixes"},
+            {"bullet", "Fixed text box resizing and unwanted window fading in the Max skin."},
+            {"bullet", "Contact, guild, and group status tooltips now line up above the chat window in all supported skins."},
+            {"bullet", "Fixed a Lua error that could occur when logging in or reloading the UI. Thanks to Rambomst (#1)."},
+            {"bullet", "Adjusted when What’s New opens after an update."},
+        },
+    },
+    {
         version = "1.0.0-beta.3",
         date = "December 7, 2026",
         build = "r334",

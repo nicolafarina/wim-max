@@ -20,13 +20,75 @@ local function tint(texture, color)
     end
 end
 
+local function addInputSlices(layer, file, drawLayer, borderOnly, crop)
+    local art = addon.maxTextboxArt
+    local x1, x2, y1, y2 = 0, art.size, art.top - 1, art.bottom + 1
+    if crop then x1, x2, y1, y2 = unpack(crop) end
+    -- Match the full native corner tiles, including their transparent pixels,
+    -- so the right stroke samples at the same screen position after wrapping.
+    local cols = {
+        {"LEFT", x1 * art.scaleX, x1}, {"LEFT", 64 * art.scaleX, 64},
+        {"RIGHT", -64 * art.scaleX, art.size - 64}, {"RIGHT", (x2 - art.size) * art.scaleX, x2},
+    }
+    local cap = 7 * art.scaleY
+    local rows = {
+        {"TOP", (art.top - y1) * art.scaleY, y1}, {"TOP", -cap, art.top + 7},
+        {"BOTTOM", cap, art.bottom - 7}, {"BOTTOM", (art.bottom - y2) * art.scaleY, y2},
+    }
+    local slices = {}
+    for y = 1, 3 do
+        local top, bottom = rows[y], rows[y + 1]
+        for x = 1, 3 do
+            if not borderOnly or x ~= 2 or y ~= 2 then
+                local left, right = cols[x], cols[x + 1]
+                local tex = layer:CreateTexture(nil, drawLayer)
+                tex:SetTexture(path .. file)
+                tex:SetTexCoord(left[3]/art.size, right[3]/art.size, top[3]/art.size, bottom[3]/art.size)
+                tex:SetPoint("TOPLEFT", layer, top[1] .. left[1], left[2], top[2])
+                tex:SetPoint("BOTTOMRIGHT", layer, bottom[1] .. right[1], right[2], bottom[2])
+                slices[#slices + 1] = tex
+            end
+        end
+    end
+    return slices
+end
+
+local function tintEdges(edges, r, g, b, alpha)
+    for _, edge in ipairs(edges) do edge:SetVertexColor(r, g, b, alpha) end
+end
+
+local function focusMode(win, focused)
+    if focused and addon.SkinFamily() == "WIM Max" and database().highlightTextbox ~= false then
+        return win.wimMaxExpandedInput and "expanded" or "single"
+    end
+end
+
 local function updateFocus(win, focused)
     local widgets = win.widgets
     local box = widgets.msg_box
     if focused == nil then focused = box and box:HasFocus() end
-    local show = not win.wimMaxExpandedInput and addon.SkinFamily() == "WIM Max" and database().highlightTextbox ~= false and focused
+    local mode = focusMode(win, focused)
+    win.wimMaxFocusMode = mode
+    local c = database().accent or bronze
+    local r, g, b = 0.22 + 0.78*c[1], 0.22 + 0.78*c[2], 0.22 + 0.78*c[3]
+    local expanded = win.wimMaxExpandedFocusLayer
+    if mode == "expanded" then
+        if not expanded then
+            local background = win.wimMaxExpandedBackground
+            expanded = CreateFrame("Frame", nil, background)
+            expanded:EnableMouse(false)
+            expanded:SetAllPoints(background)
+            addInputSlices(expanded, "textbox_focus_fill.png", "BACKGROUND")
+            expanded.edges = addInputSlices(expanded, "textbox_focus.png", "OVERLAY", true)
+            win.wimMaxExpandedFocusLayer = expanded
+        end
+        tintEdges(expanded.edges, r, g, b, 0.90)
+        expanded:Show()
+    elseif expanded then
+        expanded:Hide()
+    end
     local layer = win.wimMaxFocusLayer
-    if not show then
+    if mode ~= "single" then
         if layer then layer:Hide() end
         if win.wimMaxFocusFills then
             for _, fill in pairs(win.wimMaxFocusFills) do fill:Hide() end
@@ -42,7 +104,6 @@ local function updateFocus(win, focused)
     end
     layer:SetFrameLevel(math.max(box:GetFrameLevel(), widgets.Backdrop:GetFrameLevel()) + 1)
     layer:Show()
-    local c = database().accent or bronze
     -- In multiline mode only the text scrolls. Shade the whole input row.
     local fillParent = win.wimMaxInputView or box
     for _, key in ipairs({"bl", "b", "br"}) do
@@ -69,7 +130,7 @@ local function updateFocus(win, focused)
                 tile.wimMaxFocus = edge
             end
             edge:SetTexCoord(tile:GetTexCoord())
-            edge:SetVertexColor(0.22 + 0.78*c[1], 0.22 + 0.78*c[2], 0.22 + 0.78*c[3], 0.90)
+            edge:SetVertexColor(r, g, b, 0.90)
             edge:Show()
         end
     end
@@ -78,6 +139,22 @@ end
 function addon.SyncExpandedArtwork(win)
     local suffix = win.wimMaxExpandedInput and "_expanded.png" or ".png"
     local custom = database().accent
+    if win.wimMaxExpandedInput then
+        local background = win.wimMaxExpandedBackground
+        local draft = win.wimMaxExpandedDraftBorder
+        if not background.edges then
+            -- The interior of accent_base is transparent at its rounded corners.
+            local art = addon.maxTextboxArt
+            local interior = {art.left + 4, art.right - 4, art.top + 2, art.bottom - 1}
+            addInputSlices(background, "accent_base.png", "BACKGROUND", false, interior)
+            background.edges = addInputSlices(background, "accent_mask.png", "BORDER", true)
+            draft.edges = addInputSlices(draft, "textbox_focus.png", "OVERLAY", true)
+        end
+        -- The resting bronze stroke is (131,117,93) over a 242-gray tint mask.
+        local r, g, b = 131/242, 117/242, 93/242
+        if custom then r, g, b = unpack(custom) end
+        tintEdges(background.edges, r, g, b, 1)
+    end
     for _, key in ipairs({"bl", "b", "br"}) do
         local tile = win.widgets.Backdrop[key]
         if tile then
@@ -89,11 +166,7 @@ end
 
 function addon.SyncTextboxFocus(win)
     local box = win.widgets.msg_box
-    if not box then return end
-    local wanted = not win.wimMaxExpandedInput and database().highlightTextbox ~= false and box:HasFocus() and true or false
-    local layer = win.wimMaxFocusLayer
-    local shown = layer and layer:IsShown() or false
-    if wanted ~= shown then updateFocus(win, wanted) end
+    if box and win.wimMaxFocusMode ~= focusMode(win, box:HasFocus()) then updateFocus(win) end
 end
 
 local presenceColors = {
@@ -255,6 +328,29 @@ local function presenceLabel(status, source)
 end
 
 local presenceWindows = setmetatable({}, {__mode = "k"})
+local statusTooltipOffsets = {
+    ["WIM Classic"] = -4, -- Four transparent rows above the title bar.
+    ["WIM Modern"] = 4,
+    ["WIM Max"] = 1,
+}
+
+-- Use the portrait's right edge and the window's top edge for both tooltips.
+function addon.GetStatusTooltipAnchor(win)
+    local anchor = win.wimMaxStatusTooltipAnchor
+    if not anchor then
+        anchor = CreateFrame("Frame", nil, win)
+        anchor:EnableMouse(false)
+        anchor:SetPoint("BOTTOMRIGHT", win.widgets.class_icon, "BOTTOMRIGHT")
+        win.wimMaxStatusTooltipAnchor = anchor
+    end
+    local top = addon.maxPortraitTopOffset + (statusTooltipOffsets[addon.SkinFamily()] or 0)
+    if anchor.topOffset ~= top then
+        anchor:SetPoint("TOPLEFT", win, "TOPLEFT", 0, top)
+        anchor.topOffset = top
+    end
+    return anchor
+end
+
 local function applyOfflinePortrait(win)
     if not win.wimMaxOfflinePortrait then return end
     local icon = win.widgets.class_icon
@@ -284,12 +380,13 @@ local function updatePresence(win)
         if border then border:Hide() end
         return
     end
+    local tipAnchor = addon.GetStatusTooltipAnchor(win)
     if not border then
         border = CreateFrame("Frame", nil, icon:GetParent())
         win.wimMaxPresence = border
         border.ring = border:CreateTexture(nil, "OVERLAY")
         border.ring:SetAllPoints()
-        border.ring:SetTexture(path .. "presence_ring.png", "CLAMP", "CLAMP", "LINEAR")
+        border.ring:SetTexture(path .. "contact_ring.png", "CLAMP", "CLAMP", "LINEAR")
         border.dot = border:CreateTexture(nil, "OVERLAY")
         border.dot:Hide()
         border.parentWindow = win
@@ -299,7 +396,7 @@ local function updatePresence(win)
         border.ring:SetPoint("TOPLEFT", border, "TOPLEFT", 8, -8)
         border.ring:SetPoint("BOTTOMRIGHT", border, "BOTTOMRIGHT", -8, 8)
         local function dismiss(self)
-            if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+            if GameTooltip:IsOwned(tipAnchor) then GameTooltip:Hide() end
             self.hovered = false
         end
         border:SetScript("OnHide", dismiss)
@@ -327,8 +424,8 @@ local function updatePresence(win)
                     focus = focus.GetParent and focus:GetParent()
                 end
                 if focus then
-                    if not GameTooltip:IsOwned(self) then
-                        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    if not GameTooltip:IsOwned(tipAnchor) then
+                        GameTooltip:SetOwner(tipAnchor, "ANCHOR_RIGHT")
                         GameTooltip:SetText(presenceLabel(getPresence(win)))
                         GameTooltip:Show()
                     end
@@ -353,18 +450,18 @@ local function updatePresence(win)
             end)
         end
     end
+    local skin = addon.SkinFamily()
     local status, source = getPresence(win)
-    setOfflinePortrait(win, status == "offline" and addon.SkinFamily() == "WIM Max" and database().presenceBorder ~= false)
+    setOfflinePortrait(win, status == "offline" and skin == "WIM Max" and database().presenceBorder ~= false)
     border:SetShown(icon:IsShown())
     local label = presenceLabel(status, source)
-    if GameTooltip:IsOwned(border) and border.label ~= label then GameTooltip:SetText(label) end
+    if GameTooltip:IsOwned(tipAnchor) and border.label ~= label then GameTooltip:SetText(label) end
     border.label = label
     if status and database().presenceBorder ~= false then
         if border.status ~= status then
             border.ring:SetVertexColor(unpack(presenceColors[status]))
             border.status = status
         end
-        local skin = addon.SkinFamily()
         local native = skin ~= "WIM Max"
         -- Keep the dot solid over the portrait and express the window fade through its tint.
         if border.ignoreFade ~= native then
@@ -529,11 +626,8 @@ local function setupDraft(win, supported)
             icon:SetVertexColor(iconBrightness, 0.83 * iconBrightness, 0.55 * iconBrightness, 1)
             separator:SetAlpha(iconBrightness)
             local r, g, b = brightness, 0.83 * brightness, 0.55 * brightness
-            if win.wimMaxExpandedInput then
-                win.wimMaxExpandedDraftBorder:SetBackdropBorderColor(r, g, b, mix)
-            else
-                for _, edge in ipairs(maxEdges) do edge:SetVertexColor(r, g, b, mix) end
-            end
+            local edges = win.wimMaxExpandedInput and win.wimMaxExpandedDraftBorder.edges or maxEdges
+            tintEdges(edges, r, g, b, mix)
         end
         local function stopTextPulse()
             overlay:SetScript("OnUpdate", nil)

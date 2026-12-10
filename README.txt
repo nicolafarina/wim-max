@@ -1,7 +1,7 @@
-WIM Max 1.0.0-beta.3 (r334)
+WIM Max 1.0.0-beta.4 (r362)
 Author: Nicola Farina (Angor)
 Supported client: WoW Forever only (Interface 16001)
-Tested with WIM 3.20.1. Newer versions of WIM may also work.
+Tested with WIM 3.20.2. Newer versions of WIM may also work.
 
 WIM Max is an extension for WoW Instant Messenger (WIM) that lets you keep important whisper windows visible, see the status of characters and Battle.net contacts, and pick up conversations where you left off with unread message indicators and draft reminders. It also brings an emoticon picker and much more to WIM Classic, WIM Modern, and the included Max skin.
 
