@@ -25,6 +25,11 @@ When a background conversation has unread messages, its tab and title pulse. For
 
 <p align="center"><a href="media/screenshots/window-alert.png"><img src="media/screenshots/window-alert.png" alt="The top edge and portrait of a whisper window light up in the Classic skin and the Max skin."></a></p>
 
+**Close confirmation**<br>
+WIM Max asks before closing a conversation with unread messages or an unsent draft. Choose **Keep open** to read the messages or finish your reply.
+
+<p align="center"><a href="media/screenshots/close-confirmation.png"><img src="media/screenshots/close-confirmation.png" alt="Closing Gillean Ghil's conversation with an unsent draft offers Discard and close or Keep open."></a></p>
+
 **Session dividers**<br>
 A date and time mark the start of each whisper session, including in restored WIM history. You can start a new session after a chosen period of inactivity.
 
@@ -51,6 +56,11 @@ Leave a reply unsent and a draft icon appears on the left of its inactive tab. Y
 
 <!-- Screenshot: Idle draft reminder at its brightest. -->
 
+**Discarding a draft**<br>
+Press **Esc** with an unsent reply in the text box. Choose **Keep editing** to return to your draft, or **Discard draft** to clear the text and leave the conversation open.
+
+<!-- Screenshot: discard-draft.png, about 360 x 120 px. Crop the shared Esc dialog with the Discard draft and Keep editing buttons. -->
+
 **Emoticon picker**<br>
 Choose an emoticon to insert it at the cursor. Hover over a face to see the text it sends. A friend without WIM receives that text, for example `:)`.
 
@@ -74,7 +84,7 @@ Hover over a tab to close that conversation with the optional **×** button.
 <p align="center"><a href="media/screenshots/close-tab.png"><img src="media/screenshots/close-tab.png" alt="The Close conversation tooltip above the tab's close button."></a></p>
 
 **Contact status**<br>
-See whether a character or Battle.net contact is online, away, busy or offline. Hover for details. The tooltip shows *Status unknown* if availability can't be confirmed. In a narrow window, hover over a shortened contact name to read it in full. The Invite shortcut is hidden or disabled when the contact is already in your group.
+See whether a character or Battle.net contact is online, away, busy or offline. Hover over the status indicator to see the details above the chat window. The tooltip shows *Status unknown* if availability can't be confirmed. In a narrow window, hover over a shortened contact name to read it in full. The Invite shortcut is hidden or disabled when the contact is already in your group.
 
 <p align="center"><a href="media/screenshots/contact-status.png"><img src="media/screenshots/contact-status.png" alt="Gillean's portrait with the Online (WoW Forever) tooltip in the Classic skin and the Max skin."></a></p>
 
@@ -83,7 +93,7 @@ See whether a character or Battle.net contact is online, away, busy or offline. 
 <!-- Screenshot: Invite shortcut with a contact already in the group. -->
 
 **Party, raid and guild tooltips**<br>
-Hover over the member count in Party, Raid or Instance chat. For groups of up to five, the tooltip names anyone away, busy or offline. Larger groups show totals by status. Guild and Officer chat show online and offline counts and percentages.
+Hover over the member count in Party, Raid or Instance chat to see group status above the window. For groups of up to five, the tooltip names anyone away, busy or offline. Larger groups show totals by status. Guild and Officer chat show online and offline counts and percentages.
 
 <p align="center"><a href="media/screenshots/guild-tooltip.png"><img src="media/screenshots/guild-tooltip.png" alt="The Classic skin and the Max skin show the same guild count, with 3 members online and 10 offline."></a></p>
 
@@ -101,7 +111,7 @@ With the included **Max skin**, you can also choose an accent color and use the 
 <!-- Screenshot: Window corner with a custom accent color. -->
 
 **Expanding text box**<br>
-Keep a single line or let the box grow to a limit you choose (2–6 visible lines). Use the mouse wheel to scroll a longer draft. A focus highlight shows where you're typing, and the send button sits beside your reply.
+Keep a single line or let the box expand downward as you type, up to a limit you choose (2–6 visible lines). Use the mouse wheel to scroll a longer draft. A focus highlight shows where you're typing, and the send button sits beside your reply.
 
 <p align="center"><a href="media/screenshots/expanding-input.png"><img src="media/screenshots/expanding-input.png" alt="An expanded Max input field with four visible lines, an up arrow and the send button."></a></p>
 
