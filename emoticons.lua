@@ -102,6 +102,16 @@ local function createPanel(button, box)
         end)
         return cell
     end
+    function panel:refreshAccent()
+        local family = button.family
+        local c = family == "WIM Max" and self.parentWindow.wimMaxAccent
+        local r, g, b = 0.54, 0.47, 0.35
+        if c then r, g, b = unpack(c)
+        elseif family == "WIM Classic" then r, g, b = 0.42, 0.43, 0.40
+        elseif family == "WIM Modern" then r, g, b = 0.55, 0.37, 0.19 end
+        self:SetBackdropBorderColor(r, g, b, 1)
+        tip:SetVertexColor(r, g, b)
+    end
     function panel:open()
         if openPanel then openPanel:Hide() end
         self:SetScale(button:GetEffectiveScale() / UIParent:GetEffectiveScale())
@@ -111,15 +121,8 @@ local function createPanel(button, box)
         local list = {WIM.GetEmotes()}
         table.sort(list, pickerOrder)
         if #list == 0 then return end
-        local family = button.family
-        local c = family == "WIM Max" and addon.Option("accent")
-        local r, g, b = 0.54, 0.47, 0.35
-        if c then r, g, b = unpack(c)
-        elseif family == "WIM Classic" then r, g, b = 0.42, 0.43, 0.40
-        elseif family == "WIM Modern" then r, g, b = 0.55, 0.37, 0.19 end
-        self:SetBackdropBorderColor(r, g, b, 1)
+        self:refreshAccent()
         self:SetBackdropColor(0.10, 0.085, 0.075, 1)
-        tip:SetVertexColor(r, g, b)
         self:SetSize(12 + 24 * math.min(6, #list), 12 + 24 * math.ceil(#list / 6))
         for i, token in ipairs(list) do
             local cell = cells[i]
@@ -140,6 +143,10 @@ local function createPanel(button, box)
         self:Show()
     end
     return panel
+end
+
+function addon.RefreshEmoticonAccent(window)
+    if openPanel and openPanel.parentWindow == window then openPanel:refreshAccent() end
 end
 
 function addon.CreateEmoticonButton(window, box, send, separator)

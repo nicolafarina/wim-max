@@ -4,6 +4,36 @@
 <!-- Describe what players will notice. Mention a setting only when the setting itself is the change or players need it to use the feature. -->
 <!-- Compare each release with the previous published version. Omit regressions introduced and fixed between releases. -->
 
+## 1.0.0-beta.5
+
+2026-12-13 (r419)
+
+### New features
+
+- **Recognize Battle.net friends on their alts.** When WIM Max can confirm that your Battle.net friend Nightowl is playing Lyra, you see **Lyra (Nightowl)** in a character whisper and **Nightowl (Lyra)** in a Battle.net whisper. The first name tells you where your reply goes.
+- **Friend, guildmate, or both?** Stacked icons beside the name show how you're connected. Gold marks a WoW or Battle.net friend, green a guildmate, blue a party member, and red a raid member. Available in all supported skins.
+- **Class-colored borders.** In the WIM Max skin, whisper windows and their tabs can show a border in your contact's class color. This option is **off by default**. Enable it in `/wimmax` under **Appearance**.
+- **Missing player details?** If a character's level is missing, click the circular arrows below their name to look up their level, guild, and location. Available in all supported skins.
+- **Recruiting for your guild?** When a lookup confirms that a character has no guild, you'll see `<No Guild>` before their level. This option is **on by default**. You can turn it off under **Appearance**.
+
+### Changes and improvements
+
+- Hover over the name or relationship icons to see how you're connected and read your notes. The first icon in the tooltip identifies the whisper channel, even when your contact is offline.
+- Once WIM Max matches a character to a Battle.net friend online, their account name can remain visible in that whisper for the rest of your session, even if they log out or switch characters.
+- Battle.net account notes remain private to Battle.net whispers. Streamer Mode hides personal names and notes.
+- WIM Max can automatically fill in missing character details from Battle.net, including level, class, race, and location.
+- When a Battle.net friend is playing another edition of WoW, their portrait displays the corresponding game logo. Hover over the portrait to see their status and WoW edition.
+- All supported skins now show a crossed-out silhouette for offline contacts. For offline Battle.net friends, the portrait tooltip also includes the last online time when available.
+- The emoticon picker is now available in WIM chat windows, including guild, party, and raid chat, in the same position as in whispers.
+
+### Fixes
+
+- The Max skin hides **Add Friend** for recognized friends and **Invite to Party** for characters already in your party or raid, including in the compact menu.
+- Fixed an issue where clicking the text box in a whisper window could leave you unable to type.
+- Fixed “Status unknown” and missing character details when Battle.net omits a WoW Forever friend's realm.
+- Fixed a Battle.net icon sometimes appearing on an unrelated character whisper after closing a Battle.net conversation.
+- When a friend leaves WoW but stays on Battle.net, the character whisper correctly shows them offline and the Battle.net window drops the character's name.
+
 ## 1.0.0-beta.4
 
 2026-12-10 (r362)

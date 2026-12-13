@@ -1240,6 +1240,13 @@ hooksecurefunc(WIM, "CallModuleFunction", function(event, window)
         window.wimMaxPin.sync()
     end
     if event ~= "OnWindowDestroyed" or not window then return end
+    -- WIM 3.20.2 draws the next portrait before it assigns the new whisper
+    -- type. It also refreshes pooled frames still marked as Battle.net.
+    -- Release the old account only after WIM finishes closing the whisper.
+    if window.type == "whisper" and addon.SkinFamily() then
+        window.isBN = nil
+        if window.bn then wipe(window.bn) end
+    end
     addon.ClearWindowLock(window)
     window.wimMaxReplyUser, window.wimMaxReplyStatus = nil, nil
     if window.wimMaxResetUnread then window.wimMaxResetUnread() end
@@ -1283,6 +1290,9 @@ end
 local inviteSample = UIParent:CreateTexture(nil, "BACKGROUND")
 inviteSample:Hide()
 inviteSample:SetTexture(path .. "header_invite.png")
+local friendSample = UIParent:CreateTexture(nil, "BACKGROUND")
+friendSample:Hide()
+friendSample:SetTexture(path .. "header_friend.png")
 
 local function rosterKey(name, realm)
     if not name then return end
@@ -1293,12 +1303,12 @@ local function rosterKey(name, realm)
 end
 
 local function inWhisperGroup(window)
-    local name, realm = window.theUser, nil
-    if window.isBN then
-        name = window.bn and window.bn.toonName
-        realm = window.bn and window.bn.realmName
+    if not window.isBN then
+        -- Use exactly the party/raid lookup that supplies the group glyph.
+        return addon.GroupMembership and addon.GroupMembership(window.theUser) ~= nil
     end
-    local target = rosterKey(name, realm)
+    local bn = window.bn
+    local target = bn and rosterKey(bn.toonName, bn.realmName)
     if not target then return false end
     local raid = IsInRaid()
     local count = raid and GetNumGroupMembers() or GetNumSubgroupMembers()
@@ -1309,16 +1319,29 @@ local function inWhisperGroup(window)
     return false
 end
 
-local function updateInvite(window, button)
-    if not button.icon or button.icon:GetTexture() ~= inviteSample:GetTexture() then return end
-    local grouped = inWhisperGroup(window)
-    if grouped and button.isEnabled then
-        button.wimMaxGroupHidden = true
+-- Leave eligibility to WIM. Its Enable() can show a button again on every
+-- roster update, so reapply our visibility filter before packing the bar.
+local function hideShortcut(button, hidden)
+    if hidden and button.isEnabled then
+        button.wimMaxShortcutHidden = true
         button:Hide()
-    elseif button.wimMaxGroupHidden then
-        button.wimMaxGroupHidden = nil
+    elseif button.wimMaxShortcutHidden then
+        button.wimMaxShortcutHidden = nil
         if button.isEnabled then button:Show() end
     end
+end
+
+local function updateContactShortcut(window, button)
+    local texture = button.icon and button.icon:GetTexture()
+    local hidden
+    if window.type == "whisper" and texture then
+        if texture == inviteSample:GetTexture() then
+            hidden = inWhisperGroup(window)
+        elseif texture == friendSample:GetTexture() then
+            hidden = window.wimMaxFriendship ~= nil
+        end
+    end
+    hideShortcut(button, hidden)
 end
 
 local function headerMenu(window, pin)
@@ -1369,6 +1392,35 @@ local function headerMenu(window, pin)
 end
 
 local nativeHeaderWindows = setmetatable({}, {__mode = "k"})
+-- The slot spans the free title bar and never depends on the text or icons.
+local function anchorModernSlot(window, edge, relative, x, y)
+    local slot = window.wimMaxTitleSlot
+    if not slot then
+        slot = CreateFrame("Frame", nil, window)
+        slot:EnableMouse(false)
+        slot:SetHeight(1)
+        window.wimMaxTitleSlot = slot
+    end
+    slot:ClearAllPoints()
+    slot:SetPoint("LEFT", window, relative, x, y)
+    slot:SetPoint("RIGHT", edge, "LEFT", -5, 0)
+end
+
+local function boundModernTitle(title, slot, inset)
+    title:ClearAllPoints()
+    title:SetPoint("LEFT", slot, "LEFT", inset, 0)
+    title:SetPoint("RIGHT", slot, "RIGHT", 0, 0)
+end
+
+local function fitModernTitle(window)
+    if window.type == "whisper" and nativeHeaderWindows[window] == "WIM Modern"
+        and addon.SkinFamily() == "WIM Modern" and WIM.LayoutThemedHeader then
+        local slot = window.wimMaxTitleSlot
+        if slot then boundModernTitle(window.widgets.from, slot, window.wimMaxContactInset or 0) end
+        WIM.LayoutThemedHeader(window)
+    end
+end
+
 local function layoutNativeHeader(window)
     local widgets = window.widgets
     local edge = widgets.close
@@ -1396,16 +1448,28 @@ local function layoutNativeHeader(window)
         if visible then edge = history end
     end
     local title = widgets.from
-    local point, parent, relative, x, y = title:GetPoint(1)
+    -- Always start from the selected skin. The live point already includes
+    -- our previous inset and Modern Compact has a different left margin.
+    local point, _, relative, x, y = unpack(WIM.GetSelectedSkin().message_window.widgets.from.points[1])
+    local inset = window.type == "whisper" and window.wimMaxContactInset or 0
     if point == "LEFT" or point == "TOPLEFT" then
         title:ClearAllPoints()
-        title:SetPoint(point, parent, relative, x, y)
+        title:SetPoint(point, window, relative, x + inset, y)
         if point == "TOPLEFT" then
             title:SetPoint("TOPRIGHT", edge, "TOPLEFT", -5, 0)
+            title:SetJustifyH("LEFT")
         else
             title:SetPoint("RIGHT", edge, "LEFT", -5, 0)
         end
         title:SetWordWrap(false)
+        if nativeHeaderWindows[window] == "WIM Modern" and window.type == "whisper" then
+            anchorModernSlot(window, edge, relative, x, y)
+            if not window.wimMaxTitleFitHook then
+                window.wimMaxTitleFitHook = true
+                hooksecurefunc(title, "SetText", function() fitModernTitle(window) end)
+            end
+            fitModernTitle(window)
+        end
     end
     if history and not window.wimMaxNativeTitleHook then
         window.wimMaxNativeTitleHook = true
@@ -1450,7 +1514,7 @@ local function layoutHeader(window)
         bar:SetWidth(20)
         bar:SetPoint("RIGHT", edge, "LEFT", -3, 0)
         for _, button in ipairs(bar.buttons) do
-            updateInvite(window, button)
+            updateContactShortcut(window, button)
             watchHeaderClick(window, button)
             if button.isEnabled and button:IsShown() then
                 button:ClearAllPoints()
@@ -1493,7 +1557,9 @@ local function layoutHeader(window)
     -- Measure the complete WIM line before deciding how much room the buttons need.
     local full = info and window.wimMaxFullGuildLine
     if full then info:SetText(full) end
-    local needed = math.max(w.from:GetUnboundedStringWidth(), info and info:GetUnboundedStringWidth() or 0)
+    local friendInset = window.wimMaxContactInset or 0
+    local lookupInset = window.wimMaxLookupInset or 0
+    local needed = math.max(w.from:GetUnboundedStringWidth() + friendInset, info and info:GetUnboundedStringWidth() + lookupInset or 0)
     local room = window:GetWidth() - 51 - 60 - 23 * #controls
     if window.type ~= "demo" then room = room - 23 end
     local compact = #controls > 0 and (addon.Option("alwaysGroupHeaderButtons") or needed > room)
@@ -1516,12 +1582,12 @@ local function layoutHeader(window)
     if info then
         info:ClearAllPoints()
         info:SetPoint("TOPLEFT", window, "TOPLEFT", 51, -25)
-        info:SetPoint("TOPRIGHT", edge, "LEFT", -8, -3.5)
+        info:SetPoint("TOPRIGHT", edge, "LEFT", -8 - lookupInset, -3.5)
         info:SetJustifyH("LEFT")
         info:SetWordWrap(false)
         full = info:GetText() or ""
         local guild = window.guild
-        local prefix = guild and "<" .. guild .. ">"
+        local prefix = window.wimMaxNoGuildPrefix or (guild and "<" .. guild .. ">")
         local color = full:match("^(|c%x%x%x%x%x%x%x%x)") or ""
         local start = #color + 1
         if addon.Option("hideGuild") and prefix and full:sub(start, start + #prefix - 1) == prefix
@@ -1532,12 +1598,13 @@ local function layoutHeader(window)
             window.wimMaxFullGuildLine = nil
         end
     end
+    if lookupInset > 0 then addon.PositionPlayerLookup(window) end
     w.from:ClearAllPoints()
     if window.type == "chat" then
         w.from:SetPoint("LEFT", w.class_icon, "RIGHT", 2, 0)
         w.from:SetPoint("RIGHT", edge, "LEFT", -8, 0)
     else
-        w.from:SetPoint("TOPLEFT", window, "TOPLEFT", 51, -8)
+        w.from:SetPoint("TOPLEFT", window, "TOPLEFT", 51 + friendInset, -8)
         w.from:SetPoint("TOPRIGHT", edge, "LEFT", -8, 13.5)
     end
     w.from:SetJustifyH("LEFT")
@@ -1546,6 +1613,118 @@ local function layoutHeader(window)
 end
 
 addon.RefreshHeaderLayout = layoutHeader
+
+-- Max titles, inline logos and tooltip labels use the same icon metrics.
+addon.headerIconSize = 14
+addon.headerIconOffsetY = 1
+local contactGlyphStep, contactNameGap = 6, 3
+local function contactMetrics(family)
+    if family == "WIM Classic" then return 16, 7 end
+    return addon.headerIconSize, contactGlyphStep
+end
+
+local function placeContactPerson(window, key, shown, right, depth, size, red, green, blue)
+    local glyph = window[key]
+    if not shown then
+        if glyph then glyph:Hide() end
+        return
+    end
+    local title = window.widgets.from
+    if not glyph then
+        glyph = title:GetParent():CreateTexture(nil, "OVERLAY", nil, depth)
+        window[key] = glyph
+        -- Fading each layer separately lets the rear shoulders show through.
+        -- Keep the silhouette opaque and preserve the texture's smooth edges.
+        glyph:SetIgnoreParentAlpha(true)
+        glyph:SetTexture(path .. "friend_character.tga")
+        if red then glyph:SetDesaturated(true) end
+    end
+    -- Party and raid reuse the same texture when the leader converts the group.
+    if red then glyph:SetVertexColor(red, green, blue) end
+    glyph:SetSize(size, size)
+    glyph:SetPoint("RIGHT", title, "LEFT", right, addon.headerIconOffsetY)
+    glyph:Show()
+end
+
+local function centerModernTitle(title, slot, inset)
+    -- Let the text size itself after WIM has fitted the font. Moving its
+    -- center by half the stack width centers the stack and name together.
+    title:SetJustifyH("LEFT")
+    title:ClearAllPoints()
+    title:SetPoint("CENTER", slot, "CENTER", inset / 2, 0)
+    if title:GetWidth() + inset > slot:GetWidth() then
+        boundModernTitle(title, slot, inset)
+    end
+end
+
+local function layoutContactPeople(window)
+    local title = window.widgets.from
+    local family = window.wimMaxContactFamily
+    local friend = window.wimMaxFriendship ~= nil
+    local guildmate, group = window.wimMaxGuildmate, window.wimMaxGroupKind
+    local inGroup = group ~= nil
+    local size, step = contactMetrics(family)
+    local inset = window.wimMaxContactInset
+    if family == "WIM Modern" and inset > 0 and window.wimMaxTitleSlot then
+        local _, height = title:GetFont()
+        size = math.max(10, math.min(size, math.floor((height or size) + 0.5)))
+        step = math.floor(size * contactGlyphStep / addon.headerIconSize + 0.5)
+        local count = (friend and 1 or 0) + (guildmate and 1 or 0) + (inGroup and 1 or 0)
+        inset = size + (count - 1) * step + contactNameGap
+        centerModernTitle(title, window.wimMaxTitleSlot, inset)
+    end
+    -- One baseline, left to right and front to back: friend, guild, group.
+    local groupRight = -contactNameGap
+    local guildRight = groupRight - (inGroup and step or 0)
+    local friendRight = guildRight - (guildmate and step or 0)
+    placeContactPerson(window, "wimMaxFriendGlyph", friend, friendRight, 2, size)
+    placeContactPerson(window, "wimMaxGuildGlyph", guildmate, guildRight, 1, size, 0.48, 1, 0.48)
+    if group == "raid" then
+        placeContactPerson(window, "wimMaxGroupGlyph", true, groupRight, 0, size, 1, 0.35, 0.35)
+    else
+        placeContactPerson(window, "wimMaxGroupGlyph", inGroup, groupRight, 0, size, 0.35, 0.7, 1)
+    end
+    local area = window.wimMaxTitleHover
+    if area then
+        area:ClearAllPoints()
+        area:SetPoint("TOPLEFT", title, "TOPLEFT", -inset, 0)
+        area:SetPoint("BOTTOMRIGHT", title, "BOTTOMRIGHT", 0, 0)
+    end
+end
+
+if WIM.LayoutThemedHeader then
+    hooksecurefunc(WIM, "LayoutThemedHeader", function(window)
+        if window.wimMaxContactFamily == "WIM Modern" and window.wimMaxContactInset > 0
+            and nativeHeaderWindows[window] == "WIM Modern" and addon.SkinFamily() == "WIM Modern" then
+            -- A native resize can start with an auto-sized title. Fit it
+            -- against the slot just once, with both edges constrained.
+            if window.wimMaxTitleSlot and window.widgets.from:GetPoint(1) == "CENTER" then
+                fitModernTitle(window)
+                return
+            end
+            layoutContactPeople(window)
+        end
+    end)
+end
+
+function addon.SetHeaderFriendship(window, relation, guildmate, group)
+    local family = window.type == "whisper" and addon.SkinFamily() or nil
+    if window.wimMaxContactFamily == family and window.wimMaxFriendship == relation
+        and window.wimMaxGuildmate == guildmate and window.wimMaxGroupKind == group then return end
+    window.wimMaxContactFamily = family
+    window.wimMaxFriendship = relation
+    window.wimMaxGuildmate = guildmate
+    window.wimMaxGroupKind = group
+    local count = (relation and 1 or 0) + (guildmate and 1 or 0) + (group and 1 or 0)
+    local size, step = contactMetrics(family)
+    window.wimMaxContactInset = count > 0 and size + (count - 1) * step + contactNameGap or 0
+    if nativeHeaderWindows[window] and nativeHeaderWindows[window] == family then
+        layoutNativeHeader(window)
+    else
+        layoutHeader(window)
+    end
+    layoutContactPeople(window)
+end
 
 local shortcuts = WIM.modules.ShortcutBar
 if shortcuts then
@@ -1570,6 +1749,7 @@ if shortcuts then
     end)
 
     local function refreshInvites()
+        if addon.InvalidateGroupRoster then addon.InvalidateGroupRoster() end
         if not shortcuts.enabled or not addon.SkinFamily() then return end
         for bar in WIM.Widgets("shortcuts") do
             local window = bar.parentWindow
@@ -1651,43 +1831,59 @@ local function styleResize(window, active)
     end)
 end
 
+-- Classic's portrait extends four units into the title. Both hover timers
+-- must use the same hit test so only one of them can claim GameTooltip.
+function addon.IsTitleTooltipTarget(window)
+    local area = window.wimMaxTitleHover
+    if not area or not area:IsVisible() or not area:IsMouseOver() then return false end
+    local title = window.widgets.from
+    local contact = (window.wimMaxContactInset or 0) > 0
+    if not title or not title:IsVisible() or (not contact and not title:IsTruncated())
+        or window.type ~= "whisper" or not addon.SkinFamily() or IsMouseButtonDown("LeftButton") then
+        return false
+    end
+    local target
+    if GetMouseFoci then target = GetMouseFoci()[1] else target = GetMouseFocus() end
+    while target and target ~= window do
+        if target:IsObjectType("Button") then return false end
+        target = target:GetParent()
+    end
+    return target == window
+end
+
 local function attachTitleTooltip(window)
     local title = window.widgets.from
     if not title or window.wimMaxTitleHover then return end
     local area = CreateFrame("Frame", nil, window)
     window.wimMaxTitleHover = area
-    area:SetAllPoints(title)
+    area:SetPoint("TOPLEFT", title, "TOPLEFT", -(window.wimMaxContactInset or 0), 0)
+    area:SetPoint("BOTTOMRIGHT", title, "BOTTOMRIGHT")
     area:EnableMouse(false)
+    local owner = area
     local displayed, elapsed = nil, 0
     local function dismiss()
-        if GameTooltip:IsOwned(area) then GameTooltip:Hide() end
+        if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
         displayed = nil
     end
     area:SetScript("OnHide", dismiss)
+    area:SetScript("OnShow", function()
+        if window.wimMaxContactFamily == "WIM Modern" and addon.SkinFamily() == "WIM Modern" then
+            fitModernTitle(window)
+        end
+    end)
     area:SetScript("OnUpdate", function(self, delta)
         elapsed = elapsed + delta
         if elapsed < 0.1 then return end
         elapsed = 0
-        if not self:IsMouseOver() or not title:IsVisible() or not title:IsTruncated()
-            or not addon.SkinFamily() or IsMouseButtonDown("LeftButton") then
-            if displayed then dismiss() end
-            return
-        end
-        local target
-        if GetMouseFoci then target = GetMouseFoci()[1] else target = GetMouseFocus() end
-        while target and target ~= window do
-            if target:IsObjectType("Button") then break end
-            target = target:GetParent()
-        end
-        if target ~= window then
+        if not addon.IsTitleTooltipTarget(window) then
             if displayed then dismiss() end
             return
         end
         local name = title:GetText()
-        if name and (displayed ~= name or not GameTooltip:IsOwned(self)) then
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText(name)
-            GameTooltip:Show()
+        owner = addon.GetStatusTooltipAnchor(window, "wimMaxTitleTipAnchor")
+        if name and (displayed ~= name or not GameTooltip:IsOwned(owner)) then
+            GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+            addon.ShowHeaderContactTooltip(window)
             displayed = name
         end
     end)
@@ -1696,10 +1892,14 @@ end
 local function watchHeader(window)
     if window.type == "whisper" and addon.SkinFamily() then attachTitleTooltip(window) end
     local skinTitle = addon.SkinFamily()
-    if window.wimMaxTitleHover then window.wimMaxTitleHover:SetShown(skinTitle ~= nil) end
+    if window.wimMaxTitleHover then window.wimMaxTitleHover:SetShown(skinTitle ~= nil and window.type == "whisper") end
     nativeHeaderWindows[window] = window.type ~= "demo" and (skinTitle == "WIM Classic" or skinTitle == "WIM Modern") and skinTitle or nil
     styleResize(window, skinTitle == "WIM Max")
     if addon.SkinFamily() ~= "WIM Max" then
+        local bar = window.widgets.shortcuts
+        if bar and bar.buttons then
+            for _, button in ipairs(bar.buttons) do hideShortcut(button, false) end
+        end
         if window.wimMaxFullGuildLine then
             window.widgets.char_info:SetText(window.wimMaxFullGuildLine)
             window.wimMaxFullGuildLine = nil

@@ -13,10 +13,24 @@ function addon.AttachInputLayout(win, box, send, separator, picker)
     row:SetHeight(singleHeight)
     -- Include the padding painted around the input row.
     row:SetHitRectInsets(-9, -9, -5, -3)
+    local function restoreWhisperMouse(family)
+        if win.type == "whisper" and (family == "WIM Max" or family == "WIM Classic")
+            and box:IsVisible() and not box:IsMouseEnabled() then
+            box:EnableMouse(true)
+        end
+    end
     local function focusInput(_, button)
-        if button ~= "LeftButton" or box:HasFocus() or not box:IsVisible() or not box:IsMouseEnabled() then return end
+        if button ~= "LeftButton" or not box:IsVisible() then return end
         local family = addon.SkinFamily()
-        if family == "WIM Max" or family == "WIM Classic" then box:SetFocus() end
+        if family ~= "WIM Max" and family ~= "WIM Classic" then return end
+        -- The parent can receive this click when the whisper opens with mouse input disabled.
+        restoreWhisperMouse(family)
+        if box:IsMouseEnabled() and not box:HasFocus() then box:SetFocus() end
+    end
+    local function syncInputMouse()
+        local family = addon.SkinFamily()
+        restoreWhisperMouse(family)
+        row:EnableMouse(family == "WIM Max" and box:IsVisible() and box:IsMouseEnabled())
     end
     -- A click on a line of text goes to the edit box itself. Keep native caret and selection handling.
     box:HookScript("OnMouseDown", focusInput)
@@ -255,7 +269,7 @@ function addon.AttachInputLayout(win, box, send, separator, picker)
     box:HookScript("OnEditFocusGained", queue)
     box:HookScript("OnEditFocusLost", queue)
     box:HookScript("OnHide", function() row:EnableMouse(false) queue() end)
-    box:HookScript("OnShow", queue)
+    box:HookScript("OnShow", function() syncInputMouse() queue() end)
     win:HookScript("OnSizeChanged", queue)
     view:SetScript("OnSizeChanged", function(_, width)
         if active and width > 0 and math.abs(box:GetWidth()-width)>0.1 then box:SetWidth(width) end
@@ -359,7 +373,7 @@ function addon.AttachInputLayout(win, box, send, separator, picker)
             -- Keep text selection and the footer buttons above the padding.
             row:SetFrameLevel(math.max(0, (wanted and view or box):GetFrameLevel() - 1))
         end
-        row:EnableMouse(max and box:IsVisible() and box:IsMouseEnabled())
+        syncInputMouse()
         layingOut = false
         marks:SetFrameLevel(math.max(view:GetFrameLevel(), box:GetFrameLevel())+8)
         queue()

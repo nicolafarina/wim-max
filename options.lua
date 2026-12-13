@@ -3,7 +3,7 @@ local defaults = {
     showWhatsNew = true, confirmCloseDraft = true, confirmCloseUnread = true, closePopupPosition = "window",
     showMinimap = true, minimapAngle = 220,
     showPin = true, keepVisibleDefault = false, alwaysGroupHeaderButtons = true,
-    hideGuild = true, alwaysResize = true, presenceBorder = true, showJump = true,
+    showNoGuild = true, hideGuild = true, alwaysResize = true, whisperClassAccent = false, presenceBorder = true, showJump = true,
     showTabClose = true, showTabDraft = true, showTabUnread = true,
     partyRing = true, raidRing = true, guildRing = true, officerRing = true, instanceRing = true,
     showCount = true, pulseJump = true, highlightTextbox = true,
@@ -718,11 +718,13 @@ local function colorSetting(key, title, fallback)
 
 end
 colorSetting("accent", "Accent color", {138/255, 121/255, 88/255})
+check(appearance, "whisperClassAccent", "Class-colored whisper and tab borders (WIM Max skin only)")
 check(appearance, "alwaysResize", "Always show resize handle (WIM Max skin only)")
 appearance:section("Title bar")
 check(appearance, "showPin", 'Show "Keep visible" pin')
 check(appearance, "keepVisibleDefault", "Keep all new windows visible (pinned)", childIndent, function() return addon.Option("showPin") end)
 menu(appearance, "alwaysGroupHeaderButtons", "Group title bar buttons (WIM Max skin only)", {{true,"Always"},{false,"When space is limited"}})
+check(appearance, "showNoGuild", "Show <No Guild> for characters without a guild")
 check(appearance, "hideGuild", "Hide guild name when space is limited (WIM Max skin only)")
 appearance:section("Tabs")
 check(appearance, "showTabClose", "Show close button when hovering over a tab")

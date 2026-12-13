@@ -304,7 +304,7 @@ local function updateTab(tab, padding, art, family, focus, force)
     end
 end
 
-local function updateSelectedEdge(tab, selected, pixel)
+local function updateSelectedEdge(tab, selected, pixel, color)
     local line = tab.wimMaxSelectedLine
     local left, right, middle = tab.sleft, tab.sright, tab.smiddle
     if not selected then
@@ -321,8 +321,7 @@ local function updateSelectedEdge(tab, selected, pixel)
     end
 
     if not line then
-        line = tab:CreateTexture(nil, "BORDER", nil, 1)
-        line:SetColorTexture(106/255, 96/255, 72/255, 1)
+        line = tab:CreateTexture(nil, "BORDER", nil, 2)
         -- The inner rule starts at row 5 of the 32-texel art in a 24-unit tab.
         line:SetPoint("TOPLEFT", tab, "TOPLEFT", leftInset, -innerTop)
         line:SetPoint("TOPRIGHT", tab, "TOPRIGHT", -rightInset, -innerTop)
@@ -338,27 +337,66 @@ local function updateSelectedEdge(tab, selected, pixel)
         middle:SetPoint("TOPLEFT", tab, "TOPLEFT", leftInset, 0)
         middle:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -rightInset, 0)
     end
+    if color then
+        line:SetColorTexture(color[1]*0.60, color[2]*0.60, color[3]*0.60, 1)
+    else
+        line:SetColorTexture(106/255, 96/255, 72/255, 1)
+    end
     line:SetHeight(pixel)
     line:Show()
 end
 
-local function updateTabEdge(tab, maxSkin, selected)
+local function paintTabBorder(tab, selected, color)
+    local edges = tab.wimMaxBorderPieces
+    if not color then
+        if edges then
+            for _, edge in ipairs(edges) do edge:Hide() end
+        end
+        return
+    end
+    if not edges then
+        edges = {}
+        tab.wimMaxBorderPieces = edges
+        for i = 1, 3 do
+            local edge = tab:CreateTexture(nil, "BORDER", nil, 1)
+            edge:SetTexture(path .. "class_tab_border.png")
+            edges[i] = edge
+        end
+    end
+    -- The selected caps have different widths and UVs from the idle caps.
+    local tiles = selected and {tab.sleft, tab.smiddle, tab.sright} or {tab.left, tab.middle, tab.right}
+    local shade = selected and 1 or 0.80
+    for i, tile in ipairs(tiles) do
+        local edge = edges[i]
+        edge:ClearAllPoints()
+        edge:SetAllPoints(tile)
+        edge:SetTexCoord(tile:GetTexCoord())
+        edge:SetVertexColor(color[1]*shade, color[2]*shade, color[3]*shade)
+        edge:Show()
+    end
+end
+
+local function updateTabEdge(tab, maxSkin, selected, color)
     local bevel = tab.wimMaxBevel
     local pixel = maxSkin and (PixelUtil and PixelUtil.GetPixelToUIUnitFactor() / tab:GetEffectiveScale() or 1)
-    updateSelectedEdge(tab, selected, pixel)
+    updateSelectedEdge(tab, selected, pixel, color)
+    paintTabBorder(tab, selected, color)
     if not maxSkin then
         if bevel then bevel:Hide() end
         return
     end
 
-    -- One continuous row between the rim and the face, in each state's own bronze.
+    -- Keep the bevel above the border artwork at fractional UI scales.
     if not bevel then
-        bevel = tab:CreateTexture(nil, "BORDER", nil, 1)
+        bevel = tab:CreateTexture(nil, "BORDER", nil, 2)
         bevel:SetPoint("BOTTOMLEFT", tab, "TOPLEFT", leftInset, -innerTop)
         bevel:SetPoint("BOTTOMRIGHT", tab, "TOPRIGHT", -rightInset, -innerTop)
         tab.wimMaxBevel = bevel
     end
-    if selected then
+    if color then
+        local shade = selected and 0.72 or 0.48
+        bevel:SetColorTexture(color[1]*shade, color[2]*shade, color[3]*shade, 1)
+    elseif selected then
         bevel:SetColorTexture(124/255, 102/255, 66/255, 1)
     else
         bevel:SetColorTexture(72/255, 65/255, 53/255, 1)
@@ -384,13 +422,15 @@ local function refresh(strip, force)
     local close = family and skin.message_window.widgets.close
     local padding = family and ((style and style.padding) or zeroPadding)
     local focus
+    local maxSkin = family == "WIM Max"
     if GetMouseFoci then focus = GetMouseFoci()[1] else focus = GetMouseFocus() end
     for _, tab in ipairs(strip.tabs) do
         if tab:IsShown() then
-            if force then
-                local maxSkin = family == "WIM Max"
+            local color = maxSkin and tab.childObj and tab.childObj.wimMaxBorderAccent or nil
+            if force or color ~= tab.wimMaxBorderAccent then
+                tab.wimMaxBorderAccent = color
                 local selected = maxSkin and tab.childObj == strip.selected.obj
-                updateTabEdge(tab, maxSkin, selected)
+                updateTabEdge(tab, maxSkin, selected, color)
             end
             updateTab(tab, padding, close and close.state_close, family, focus, force)
         end

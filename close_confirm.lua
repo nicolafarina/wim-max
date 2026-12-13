@@ -174,7 +174,7 @@ function addon.ConfirmWindowClose(window, accept)
     if not draft and not unread then return false end
     if popupOpen() then return true end
 
-    local name = window.widgets.from:GetText() or window.theUser
+    local name = addon.PlainWindowTitle(window) or window.theUser
     local reason
     if draft and unread then reason = "There are unread messages and your unsent draft will be discarded."
     elseif draft then reason = "Your unsent draft will be discarded."
@@ -207,7 +207,7 @@ local function watchDraftEscape(window)
         end
         if not shouldConfirmDraft(window) then return escape(self, ...) end
         if showing then return end
-        local name = window.widgets.from:GetText() or window.theUser
+        local name = addon.PlainWindowTitle(window) or window.theUser
         local request = {window = window, draftText = self:GetText()}
         prompt(request, "Discard your unsent draft for " .. name .. "?", "Discard draft", "Keep editing")
         -- Keep the next Escape in the edit box instead of WIM's global hide-windows binding.
