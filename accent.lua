@@ -6,6 +6,13 @@ local classAccents = {}
 local pieces = {"tl", "tr", "bl", "br", "t", "b", "l", "r", "bg"}
 local windowSkins = setmetatable({}, {__mode = "k"})
 
+-- Forbidden frames, such as the trade window's money boxes, raise on any call
+-- from addon code. None of them is inside a WIM window.
+local function parentOf(frame)
+    local ok, parent = pcall(frame.GetParent, frame)
+    if ok then return parent end
+end
+
 local function database()
     if type(WIMMaxDB) ~= "table" then WIMMaxDB = {} end
     return WIMMaxDB
@@ -1148,7 +1155,7 @@ local function updatePresence(win)
             if self:IsMouseOver() and not addon.IsTitleTooltipTarget(win) then
                 local focus = GetMouseFoci and GetMouseFoci()[1] or (GetMouseFocus and GetMouseFocus())
                 while focus and focus ~= win and focus.parentWindow ~= win do
-                    focus = focus.GetParent and focus:GetParent()
+                    focus = parentOf(focus)
                 end
                 if focus then
                     if not GameTooltip:IsOwned(tipAnchor) then
