@@ -24,6 +24,13 @@ end
 
 local path = "Interface\\AddOns\\WIM_Max\\Textures\\"
 
+-- Forbidden frames, such as the trade window's money boxes, raise on any call
+-- from addon code. None of them is inside a WIM window.
+local function parentOf(frame)
+    local ok, parent = pcall(frame.GetParent, frame)
+    if ok then return parent end
+end
+
 -- Bounds of the single-line text box in the 256-texel skin artwork.
 local cornerWidth, cornerHeight = 18, 38
 local boxArt = {
@@ -434,7 +441,7 @@ local function attachWindowAlert(window)
                 clearRim()
                 return
             end
-            target = target.GetParent and target:GetParent()
+            target = parentOf(target)
         end
     end)
     style()
@@ -1374,7 +1381,7 @@ local function headerMenu(window, pin)
         end
         while target do
             if target == menu then return end
-            target = target.GetParent and target:GetParent()
+            target = parentOf(target)
         end
         self:Hide()
     end)
@@ -1806,7 +1813,7 @@ local function styleResize(window, active)
             if GetMouseFoci then target = GetMouseFoci()[1] else target = GetMouseFocus() end
             while target do
                 if target == window then hover = true break end
-                target = target.GetParent and target:GetParent()
+                target = parentOf(target)
             end
         end
         local lit = (window.isBeingSized or (hover and IsShiftKeyDown())) and true or false
@@ -1845,8 +1852,9 @@ function addon.IsTitleTooltipTarget(window)
     local target
     if GetMouseFoci then target = GetMouseFoci()[1] else target = GetMouseFocus() end
     while target and target ~= window do
-        if target:IsObjectType("Button") then return false end
-        target = target:GetParent()
+        local ok, button = pcall(target.IsObjectType, target, "Button")
+        if not ok or button then return false end
+        target = parentOf(target)
     end
     return target == window
 end
