@@ -8,7 +8,7 @@ local function setLocked(window, locked)
     window.wimMaxLocked = locked
     if window.wimMaxLock then window.wimMaxLock.redraw() end
     if window.wimMaxResizeMark then
-        window.wimMaxResizeMark:SetShown(not locked and addon.SkinFamily() == "WIM Max" and window.type ~= "demo")
+        window.wimMaxResizeMark:SetShown(not locked and addon.SkinFamily() == "WIM Max" and addon.WindowKind(window) ~= "demo")
     end
     local grip = _G.WIM_WindowResizeFrame
     if locked and grip and grip.parentWindow == window and grip:IsShown() then grip:Reset() end

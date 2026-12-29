@@ -2,7 +2,7 @@ local folder, addon = ...
 local defaults = {
     showWhatsNew = true, confirmCloseDraft = true, confirmCloseUnread = true, closePopupPosition = "window",
     showMinimap = true, minimapAngle = 220,
-    showPin = true, keepVisibleDefault = false, alwaysGroupHeaderButtons = true,
+    showPin = true, keepVisibleDefault = false, showQuickSettings = true, alwaysGroupHeaderButtons = true,
     showNoGuild = true, hideGuild = true, alwaysResize = true, whisperClassAccent = false, presenceBorder = true, showJump = true,
     showTabClose = true, showTabDraft = true, showTabUnread = true,
     partyRing = true, raidRing = true, guildRing = true, officerRing = true, instanceRing = true,
@@ -27,7 +27,13 @@ local function db()
     end
     return WIMMaxDB
 end
-function addon.Option(key)
+-- Keep the engine's demo type outside layout, with normal artwork in Max.
+function addon.WindowKind(win)
+    return win.wimMaxDemo and win.wimMaxDemo.kind or win.type
+end
+
+function addon.Option(key, win)
+    if win and win.wimMaxDemo then return defaults[key] end
     local value = db()[key]
     if value == nil and (key == "flashIdle" or key == "flashOpened") then value = db().flashWindowBorder end
     if value == nil then return defaults[key] end
@@ -51,8 +57,9 @@ local root
 local function page(title, customHeader)
     local panel = CreateFrame("Frame")
     panel:Hide()
+    local category
     if root then
-        Settings.RegisterCanvasLayoutSubcategory(root, panel, title)
+        category = Settings.RegisterCanvasLayoutSubcategory(root, panel, title)
     else
         root = Settings.RegisterCanvasLayoutCategory(panel, title)
         Settings.RegisterAddOnCategory(root)
@@ -106,7 +113,7 @@ local function page(title, customHeader)
         scroll:SetScrollChild(body)
         scroll:HookScript("OnSizeChanged", function(_, width) body:SetWidth(math.max(1, width)) end)
     end
-    local p = {panel = panel, frame = body, y = 0, refreshers = {}}
+    local p = {panel = panel, category = category or root, frame = body, y = 0, refreshers = {}}
     function p:refresh()
         for _, refresh in ipairs(self.refreshers) do refresh() end
     end
@@ -314,7 +321,16 @@ local testedVersion = info:label("Tested with WIM   |cffffffff" .. testedWIM .. 
 local note = info.frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 note:SetPoint("LEFT", testedVersion, "RIGHT", 12, 0)
 note:SetText("|cffaaaaaa" .. compatibilityNote .. "|r")
-local command = info:label("Configuration command   |cffffffff/wimmax|r", "GameFontNormal", 20)
+local commands
+local function openCommands()
+    Settings.OpenToCategory(commands.category:GetID())
+end
+local command = info:label("Commands   |cffffffff/wimmax help|r", "GameFontNormal", 20)
+local guideButton = CreateFrame("Button", nil, info.frame, "UIPanelButtonTemplate")
+guideButton:SetSize(105, 22)
+guideButton:SetPoint("LEFT", command, "RIGHT", 12, 0)
+guideButton:SetText("View Guide")
+guideButton:SetScript("OnClick", openCommands)
 local beta = CreateFrame("Frame", nil, info.frame, "BackdropTemplate")
 beta:SetWidth(180)
 beta:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8", edgeFile="Interface\\Buttons\\WHITE8X8", edgeSize=1})
@@ -335,7 +351,8 @@ sectionRule(info.frame, about)
 local function layoutBeta()
     local width = info.frame:GetWidth()
     local metadataWidth = math.max(4 + testedVersion:GetStringWidth() + 12 + note:GetStringWidth(),
-        4 + version:GetStringWidth() + 12 + newsButton:GetWidth(), 4 + author:GetStringWidth())
+        4 + version:GetStringWidth() + 12 + newsButton:GetWidth(), 4 + author:GetStringWidth(),
+        4 + command:GetStringWidth() + 12 + guideButton:GetWidth())
     local stacked = width < metadataWidth + 18 + beta:GetWidth() + 8
     local height = 14 + betaTitle:GetStringHeight() + 4 + betaText:GetStringHeight()
     beta:SetHeight(height)
@@ -368,42 +385,48 @@ description:SetJustifyH("LEFT")
 local repoLabel = info.frame:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 repoLabel:SetPoint("TOPLEFT", description, "BOTTOMLEFT", 0, -16)
 repoLabel:SetText("GitHub repository (releases and issues)")
-local function copyLink(caption, address)
-    local link = CreateFrame("Button", nil, info.frame)
+local function copyLink(parent, caption, value, isCommand)
+    local link = CreateFrame("Button", nil, parent)
     local linkText = link:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     linkText:SetPoint("LEFT")
     linkText:SetText(caption)
-    linkText:SetTextColor(0.35, 0.75, 1)
-    link:SetSize(math.ceil(linkText:GetStringWidth()), 18)
+    local function normal()
+        if isCommand then linkText:SetTextColor(1, 0.82, 0) else linkText:SetTextColor(0.35, 0.75, 1) end
+    end
+    normal()
+    link:SetSize(math.ceil(linkText:GetStringWidth()) + (isCommand and 12 or 0), 18)
     link:SetScript("OnEnter", function(self)
-        linkText:SetTextColor(0.7, 0.9, 1)
+        if isCommand then linkText:SetTextColor(1, 1, 1) else linkText:SetTextColor(0.7, 0.9, 1) end
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Click to select the URL for copying")
+        GameTooltip:SetText(isCommand and "Click to select the command for copying" or "Click to select the URL for copying")
         GameTooltip:Show()
     end)
-    link:SetScript("OnLeave", function()
-        linkText:SetTextColor(0.35, 0.75, 1)
-        GameTooltip:Hide()
-    end)
-    local url = CreateFrame("EditBox", nil, info.frame, "InputBoxTemplate")
-    url:SetAutoFocus(false)
-    url:SetAllPoints(link)
-    url:Hide()
+    local function leave(self)
+        normal()
+        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    end
+    link:SetScript("OnLeave", leave)
+    link:SetScript("OnHide", leave)
+    local box = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+    box:SetAutoFocus(false)
+    box:SetAllPoints(link)
+    box:Hide()
     link:SetScript("OnClick", function()
         link:Hide()
-        url:SetText(address)
-        url:Show()
-        url:SetFocus()
-        url:HighlightText()
+        box:SetText(value)
+        box:Show()
+        box:SetFocus()
+        box:HighlightText()
     end)
-    url:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    url:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-    url:SetScript("OnEditFocusLost", function(self) self:Hide() link:Show() end)
-    info.frame:HookScript("OnHide", function() url:Hide() link:Show() end)
+    local function clear(self) self:ClearFocus() end
+    box:SetScript("OnEscapePressed", clear)
+    box:SetScript("OnEnterPressed", clear)
+    box:SetScript("OnEditFocusLost", function(self) self:Hide() link:Show() end)
+    parent:HookScript("OnHide", function() box:Hide() link:Show() end)
     return link
 end
 local address = C_AddOns.GetAddOnMetadata(folder, "X-Repository")
-local link = copyLink(address, address)
+local link = copyLink(info.frame, address, address)
 local credits = info.frame:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 credits:SetText("Credits")
 sectionRule(info.frame, credits)
@@ -412,7 +435,7 @@ thanks:SetPoint("TOPLEFT", credits, "BOTTOMLEFT", 0, -6)
 thanks:SetPoint("RIGHT", info.frame, "RIGHT", -8, 0)
 thanks:SetJustifyH("LEFT")
 thanks:SetText("WIM Max is an independent project with no official affiliation with the WIM team.\n\nSpecial thanks to the WIM team for creating and maintaining such an amazing addon.")
-local wimLink = copyLink("WoW Instant Messenger on CurseForge", "https://www.curseforge.com/wow/addons/wim-3")
+local wimLink = copyLink(info.frame, "WoW Instant Messenger on CurseForge", "https://www.curseforge.com/wow/addons/wim-3")
 wimLink:SetPoint("TOPLEFT", thanks, "BOTTOMLEFT", 0, -6)
 local general = page("General")
 check(general, "showMinimap", "Show minimap button")
@@ -480,31 +503,47 @@ picker:SetPoint("LEFT", skin, "RIGHT", 8, 0)
 local otherSkin = requirements:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 otherSkin:SetPoint("LEFT", picker, "RIGHT", 8, 0)
 otherSkin:SetTextColor(0.7, 0.7, 0.7)
-local function isSelected(name)
+-- WIM registers each variant as a separate skin, with localized Classic colors.
+-- Both pickers and the window hooks use the same set of supported names.
+addon.SkinChoices = {}
+if addon.hasWIM then
+    local function add(family, variant)
+        local name = variant and family .. " - " .. variant or family
+        table.insert(addon.SkinChoices, {name = name, family = family, variant = variant})
+    end
+    add("WIM Classic")
+    for _, color in ipairs({"Blue", "Green", "Red", "Yellow"}) do
+        add("WIM Classic", WIM.L[color])
+    end
+    add("WIM Modern")
+    add("WIM Modern", "Compact")
+    add("WIM Max")
+end
+
+function addon.IsSkinSelected(name)
     local current = WIM.GetSelectedSkin()
     return current and current.title == name
 end
-local function choose(name)
-    if not isSelected(name) and WIM.GetSkinTable(name) then WIM.LoadSkin(name) end
+
+function addon.ChooseSkin(name)
+    if addon.IsSkinSelected(name) or not WIM.GetSkinTable(name) then return end
+    WIM.LoadSkin(name)
+    if WIM.options and WIM.options.NotifyModernSettings then WIM.options.NotifyModernSettings() end
 end
+
 picker:SetupMenu(function(_, menu)
-    if not addon.hasWIM then return end
-    local function option(label, name)
+    local group
+    for _, choice in ipairs(addon.SkinChoices) do
+        local name = choice.name
         if WIM.GetSkinTable(name) then
-            menu:CreateRadio(label, isSelected, function() choose(name) end, name)
+            if group ~= choice.family then
+                group = choice.family
+                menu:CreateTitle(group)
+            end
+            local label = choice.variant or (name == "WIM Max" and "Max" or "Default")
+            menu:CreateRadio(label, addon.IsSkinSelected, function() addon.ChooseSkin(name) end, name)
         end
     end
-    menu:CreateTitle("WIM Classic")
-    option("Default", "WIM Classic")
-    for _, color in ipairs({"Blue", "Green", "Red", "Yellow"}) do
-        local label = WIM.L[color]
-        option(label, "WIM Classic - " .. label)
-    end
-    menu:CreateTitle("WIM Modern")
-    option("Default", "WIM Modern")
-    option("Compact", "WIM Modern - Compact")
-    menu:CreateTitle("WIM Max")
-    option("Max", "WIM Max")
 end)
 requirements:SetHeight(100)
 local function resizeInfo()
@@ -566,20 +605,41 @@ if addon.hasWIM then
     end)
 end
 
-local function openSettings()
+function addon.OpenSettings()
     Settings.OpenToCategory(root:GetID())
+end
+
+local debugEnabled = false
+local function debugMessage(text)
+    DEFAULT_CHAT_FRAME:AddMessage("|cffffd100WIM Max:|r " .. text)
 end
 SLASH_WIMMAX1 = "/wimmax"
 SlashCmdList.WIMMAX = function(input)
     local command = (input or ""):lower():match("^%s*(.-)%s*$")
-    if command == "whatsnew" then
+    if command == "help" then
+        openCommands()
+    elseif addon.ToggleQuickSettings and (command == "quicksettings" or command == "qs") then
+        addon.ToggleQuickSettings()
+    elseif command == "whatsnew" then
         addon.OpenReleaseNotes()
     elseif command == "debug whatsnew reset" then
         addon.ResetReleaseNotes()
+    elseif command == "debug on" or command == "debug off" then
+        debugEnabled = command == "debug on"
+        if not debugEnabled and addon.StopDemo then addon.StopDemo() end
+        debugMessage(debugEnabled and "Debug on for this session. Type /wimmax demo for help." or "Debug off.")
     elseif command == "debug" or command:match("^debug%s") then
-        DEFAULT_CHAT_FRAME:AddMessage("|cffffd100WIM Max:|r Debug commands: /wimmax debug whatsnew reset")
+        debugMessage("Debug " .. (debugEnabled and "on" or "off") .. ". /wimmax debug on | off | whatsnew reset")
+    elseif command == "demo" or command:match("^demo%s") then
+        if not debugEnabled then
+            debugMessage("Debug is off. Use /wimmax debug on first.")
+        elseif not addon.RunDemo then
+            debugMessage("Demo unavailable. Check that WIM is loaded.")
+        else
+            addon.RunDemo(command:sub(5):match("^%s*(.-)%s*$"), debugMessage)
+        end
     else
-        openSettings()
+        addon.OpenSettings()
     end
 end
 
@@ -588,7 +648,7 @@ mapButton:Hide()
 mapButton:SetSize(28, 28)
 mapButton:SetFrameStrata("MEDIUM")
 mapButton:SetFrameLevel(Minimap:GetFrameLevel() + 8)
-mapButton:RegisterForClicks("LeftButtonUp")
+mapButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 mapButton:RegisterForDrag("LeftButton")
 local function bar(layer, width, height, r, g, b)
     local texture = mapButton:CreateTexture(nil, layer)
@@ -610,9 +670,19 @@ local function positionButton(angle)
 end
 local libIcon
 local launcherName = "WIM Max"
+local function launcherClick(owner, button)
+    if button ~= "LeftButton" and not (button == "RightButton" and addon.hasWIM) then return end
+    if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
+    local tip = libIcon and libIcon.tooltip
+    if tip and tip.IsOwned and tip:IsOwned(owner) then tip:Hide() end
+    if button == "LeftButton" then addon.OpenSettings() else addon.ToggleQuickSettings() end
+end
 local function tooltipLines(tip)
     tip:SetText(launcherName)
-    tip:AddLine("Click to open settings", 1, 1, 1)
+    tip:AddDoubleLine("Left-click", "WIM Max Settings", 1, 0.82, 0, 1, 1, 1)
+    if addon.hasWIM then
+        tip:AddDoubleLine("Right-click", "Quick Settings", 1, 0.82, 0, 1, 1, 1)
+    end
     tip:AddLine("Drag to move", 0.8, 0.8, 0.8)
 end
 function addon.RefreshMinimap()
@@ -646,7 +716,7 @@ mapButton:SetScript("OnEvent", function(self)
         local launcher = broker:NewDataObject(launcherName, {
             type = "launcher", label = launcherName,
             icon = "Interface\\AddOns\\WIM_Max\\Textures\\minimap_plus.tga",
-            OnClick = function(_, button) if button == "LeftButton" then openSettings() end end,
+            OnClick = launcherClick,
             OnTooltipShow = tooltipLines,
         })
         libIcon:Register(launcherName, launcher, settings.minimapIcon)
@@ -682,13 +752,62 @@ end)
 local function stopDrag(self) self:SetScript("OnUpdate", nil) end
 mapButton:SetScript("OnDragStop", stopDrag)
 mapButton:SetScript("OnHide", stopDrag)
-mapButton:SetScript("OnClick", function(self)
-    if not self.dragged then openSettings() end
+mapButton:SetScript("OnClick", function(self, button)
+    if not self.dragged then launcherClick(self, button) end
 end)
 
-if not addon.hasWIM then return end
+-- Register this page last, even if WIM is missing and only General is available.
+local function registerCommands()
+    commands = page("Commands")
+    local body = commands.frame
+    commands:label("Click a command to select it for copying.", "GameFontHighlight", 24)
+    local rows = {}
+    local column, longest = 0, 0
+    local function entry(text, description)
+        local link = copyLink(body, text, text, true)
+        commands:place(link, optionLeft, 38)
+        local action = body:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        action:SetText(description)
+        column = math.max(column, link:GetWidth() + 16)
+        longest = math.max(longest, action:GetStringWidth())
+        rows[#rows + 1] = {link = link, action = action}
+    end
+    commands:section("Settings and help")
+    entry("/wimmax", "Open WIM Max settings.")
+    entry("/wimmax whatsnew", "Browse release notes.")
+    entry("/wimmax help", "Open this command guide.")
+    commands:section("Quick Settings")
+    entry("/wimmax quicksettings", "Open or close Quick Settings.")
+    entry("/wimmax qs", "Shortcut for /wimmax quicksettings.")
+    if not addon.hasWIM then
+        commands:label("Quick Settings requires WIM.", "GameFontHighlightSmall", 22)
+    end
+    commands:label("Commands are case-insensitive.", "GameFontHighlightSmall", 20)
+    local function layout()
+        local stacked = body:GetWidth() < optionLeft + column + longest + 8
+        for _, row in ipairs(rows) do
+            row.action:ClearAllPoints()
+            if stacked then
+                row.action:SetPoint("TOPLEFT", row.link, "BOTTOMLEFT", 0, -1)
+            else
+                row.action:SetPoint("LEFT", row.link, "LEFT", column, 0)
+            end
+        end
+    end
+    body:HookScript("OnSizeChanged", layout)
+    layout()
+end
+
+if not addon.hasWIM then
+    registerCommands()
+    return
+end
 
 local appearance = page("Appearance")
+function addon.SetKeepVisibleDefault(enabled)
+    if addon.Option("showPin") then appearance:set("keepVisibleDefault", enabled) end
+end
+
 appearance:section("Window")
 local function colorSetting(key, title, fallback)
     local label = appearance.frame:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -723,6 +842,7 @@ check(appearance, "alwaysResize", "Always show resize handle (WIM Max skin only)
 appearance:section("Title bar")
 check(appearance, "showPin", 'Show "Keep visible" pin')
 check(appearance, "keepVisibleDefault", "Keep all new windows visible (pinned)", childIndent, function() return addon.Option("showPin") end)
+check(appearance, "showQuickSettings", 'Show "Quick Settings" button')
 menu(appearance, "alwaysGroupHeaderButtons", "Group title bar buttons (WIM Max skin only)", {{true,"Always"},{false,"When space is limited"}})
 check(appearance, "showNoGuild", "Show <No Guild> for characters without a guild")
 check(appearance, "hideGuild", "Hide guild name when space is limited (WIM Max skin only)")
@@ -769,3 +889,4 @@ menu(sessions, "sessionInactivityMinutes", "New session after inactivity",
     {{0,"Off"},{15,"15 min"},{30,"30 min"},{60,"1 h"},{90,"90 min"},{120,"2 h"},{240,"4 h"}},
     childIndent, function() return addon.Option("separators") end)
 
+registerCommands()

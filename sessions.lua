@@ -17,6 +17,11 @@ local function contact(window)
     return GetRealmName() .. ":" .. tostring(window.theUser):lower()
 end
 
+function addon.SessionRowHeight(chat)
+    local _, fontHeight = chat:GetFont()
+    return math.ceil(math.max(13, fontHeight or 13)) + 6
+end
+
 local function separatorText(chat, stamp)
 
     local label = date("%d/%m/%y %H:%M:%S", stamp)
@@ -28,8 +33,7 @@ local function separatorText(chat, stamp)
         local x = cell * 16
         parts[i] = ("|T%sglyphs.png:13:7:0:0:256:32:%d:%d:0:32|t"):format(path, x, x + 16)
     end
-    local _, fontHeight = chat:GetFont()
-    local rowHeight = math.ceil(math.max(13, fontHeight or 13)) + 6
+    local rowHeight = addon.SessionRowHeight(chat)
     -- The unused last atlas cell is transparent. Each gutter reserves 2 units
     -- horizontally and makes room for 3 extra units above and below the row.
     local gap = ("|T%sglyphs.png:%d:2:0:0:256:32:240:256:0:32|t"):format(path, rowHeight)
@@ -75,7 +79,7 @@ local pattern = "^|c001ac092|r|c(%x%x%x%x%x%x%x%x)|r"
 local displays = setmetatable({}, {__mode = "k"})
 local function render(chat, stamp, original)
     local prefix = tag .. ("%08x"):format(stamp) .. "|r"
-    if addon.SkinFamily() and addon.Option("separators") then
+    if addon.SkinFamily() and addon.Option("separators", chat.parentWindow) then
         return prefix .. separatorText(chat, stamp) .. "\n" .. original
     end
     return prefix .. original

@@ -5,11 +5,12 @@ local dialog = "WIMMAX_CONFIRM_CLOSE"
 local pending
 
 local function shouldConfirmDraft(window)
-    return addon.Option("confirmCloseDraft") and (window.widgets.msg_box:GetText() or ""):find("%S") ~= nil
+    return addon.Option("confirmCloseDraft", window) and (window.widgets.msg_box:GetText() or ""):find("%S") ~= nil
 end
 
 local function focusDraft(window)
     local box = window.widgets.msg_box
+    if window.wimMaxDemo then return end
     if box:IsVisible() and not box:HasFocus() then box:SetFocus() end
 end
 
@@ -118,7 +119,7 @@ end
 local function showPopup(request, message)
     local dialogs = WIM.utils.dialog
     local popup
-    if addon.Option("closePopupPosition") == "window" and visibleChat(request.window)
+    if addon.Option("closePopupPosition", request.window) == "window" and visibleChat(request.window)
         and WIM.isForever and dialogs and dialogs.create then
         -- Only WIM's private dialog can be repositioned independently of the Blizzard stack.
         popup = dialogs.create(dialog, message, nil, request)
@@ -166,10 +167,10 @@ end
 
 -- Return true when the user's click is consumed, including when a prompt is already open.
 function addon.ConfirmWindowClose(window, accept)
-    if not window or (window.type ~= "whisper" and window.type ~= "chat")
+    if not window or (addon.WindowKind(window) ~= "whisper" and addon.WindowKind(window) ~= "chat")
         or not addon.SkinFamily() then return false end
     local draft = shouldConfirmDraft(window)
-    local unread = addon.Option("confirmCloseUnread") and ((window.unreadCount or 0) > 0 or window.wimMaxUnreadForClose
+    local unread = addon.Option("confirmCloseUnread", window) and ((window.unreadCount or 0) > 0 or window.wimMaxUnreadForClose
         or (window.wimMaxHasScrollUnread and window.wimMaxHasScrollUnread()))
     if not draft and not unread then return false end
     if popupOpen() then return true end
@@ -190,6 +191,21 @@ hooksecurefunc(WIM, "CallModuleFunction", function(event, window)
     end
 end)
 
+local function discardPrompt(window)
+    local name = addon.PlainWindowTitle(window) or window.theUser
+    local request = {window = window, draftText = window.widgets.msg_box:GetText()}
+    prompt(request, "Discard your unsent draft for " .. name .. "?", "Discard draft", "Keep editing")
+    return request.popup
+end
+
+-- Never replace an actual confirmation or give a simulated draft input focus.
+function addon.DemoPrompt(window, discard)
+    if not window.wimMaxDemo or popupOpen() then return end
+    if discard then return discardPrompt(window) end
+    addon.ConfirmWindowClose(window, function() end)
+    if pending and pending.window == window then return pending.popup end
+end
+
 local function watchDraftEscape(window)
     if window.type ~= "chat" and window.type ~= "whisper" then return end
     local box = window.widgets.msg_box
@@ -207,11 +223,7 @@ local function watchDraftEscape(window)
         end
         if not shouldConfirmDraft(window) then return escape(self, ...) end
         if showing then return end
-        local name = addon.PlainWindowTitle(window) or window.theUser
-        local request = {window = window, draftText = self:GetText()}
-        prompt(request, "Discard your unsent draft for " .. name .. "?", "Discard draft", "Keep editing")
-        -- Keep the next Escape in the edit box instead of WIM's global hide-windows binding.
-        if request.popup then focusDraft(window) end
+        if discardPrompt(window) then focusDraft(window) end
     end)
     box:HookScript("OnTextChanged", function(self)
         if pending and pending.window == window and pending.draftText and self:GetText() ~= pending.draftText then

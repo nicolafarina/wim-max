@@ -177,9 +177,9 @@ local function refresh(window)
     local button = window.widgets.chat_info
     local family = addon.SkinFamily()
     local option = ringOption[window.chatType]
-    local eligible = family and option and window.type == "chat" and button:IsVisible()
+    local eligible = family and option and addon.WindowKind(window) == "chat" and button:IsVisible()
     local maxSkin = family == "WIM Max"
-    local showRing = eligible and maxSkin and addon.Option(option)
+    local showRing = eligible and maxSkin and addon.Option(option, window)
     local showTip = eligible and button.wimMaxRosterHovered and (not maxSkin or showRing)
     -- Native skins only need roster updates while the counter is hovered.
     visible[window] = eligible and (maxSkin or showTip) or nil
@@ -188,12 +188,25 @@ local function refresh(window)
         hideTooltip(button)
         return
     end
-    local list, totals, total = rosterSummary(window.chatType)
+    local list, totals, total
+    local sample = window.wimMaxDemo
+    if sample then
+        list, totals, total = sample.members, sample.totals, sample.total
+    else
+        list, totals, total = rosterSummary(window.chatType)
+    end
     if showRing then drawRing(window, list, totals, total) end
     if showTip and total > 0 then
         tooltip(window, list, totals, total)
     else
         hideTooltip(button)
+    end
+end
+
+function addon.RefreshDemoRoster(window)
+    if window.wimMaxDemo then
+        window.widgets.chat_info.wimMaxRosterHovered = window.wimMaxDemo.tip == "portrait"
+        refresh(window)
     end
 end
 
@@ -204,7 +217,7 @@ end
 local function updateCounter(window)
     local button = window.widgets.chat_info
     local insets = button.wimMaxRosterInsets
-    if addon.SkinFamily() == "WIM Modern" and window.type == "chat" and ringOption[window.chatType] and button:IsVisible() then
+    if addon.SkinFamily() == "WIM Modern" and addon.WindowKind(window) == "chat" and ringOption[window.chatType] and button:IsVisible() then
         -- Modern Compact inherits a 14-unit inset on each side of a 35-unit
         -- portrait. Use the square inside the circle as the mouse target.
         local icon = window.widgets.class_icon
@@ -233,7 +246,23 @@ hooksecurefunc(WIM, "ApplySkinToWindow", function(window)
             self.wimMaxRosterHovered = nil
             update()
         end)
-        hooksecurefunc(button, "SetActive", update)
+        -- Registering a widget resets every window, including inactive tabs.
+        -- SetDefaults calls SetActive(false). Restore only counters that were
+        -- active in a live chat, never a new or recycled frame.
+        local active, wasActive = button.active
+        hooksecurefunc(button, "SetActive", function(self)
+            wasActive, active = active, self.active
+            update()
+        end)
+        if button.SetDefaults then
+            hooksecurefunc(button, "SetDefaults", function(self)
+                if wasActive and not self.active and self.enabled ~= false
+                    and window.type == "chat" and window.chatType
+                    and WIM.windows.active.chat[window.theUser] == window then
+                    self:SetActive(true)
+                end
+            end)
+        end
         button:HookScript("OnEnter", function(self)
             self.wimMaxRosterHovered = true
             refresh(window)

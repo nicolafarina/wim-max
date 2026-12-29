@@ -33,12 +33,17 @@ function addon.EmoticonMessageText(text)
     return (text:gsub("|T[^|]+|t", inlineTokens))
 end
 
-local function insertEmoticon(box, token)
+local function inlineEmoticon(token)
     local file = WIM.GetEmoteTexture(token)
-    if not file or file == "" then box:Insert(token) return end
+    if not file or file == "" then return token end
     local image = "|T" .. file .. ":0:0|t"
     inlineTokens[image] = token
-    box:Insert(image)
+    return image
+end
+addon.InlineEmoticon = inlineEmoticon
+
+local function insertEmoticon(box, token)
+    box:Insert(inlineEmoticon(token))
 end
 
 local function createPanel(button, box)
@@ -173,7 +178,7 @@ function addon.CreateEmoticonButton(window, box, send, separator)
     highlight:SetBlendMode("ADD")
     highlight:SetAlpha(0.38)
     local function brightness()
-        icon:SetAlpha((box:HasFocus() or button:IsMouseOver()) and 1 or 0.6)
+        icon:SetAlpha(((window.wimMaxDemo and window.wimMaxDemo.focus) or box:HasFocus() or button:IsMouseOver()) and 1 or 0.6)
     end
     local function hideButtonTip()
         if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
@@ -191,6 +196,13 @@ function addon.CreateEmoticonButton(window, box, send, separator)
     end)
     box:HookScript("OnEditFocusGained", brightness)
     box:HookScript("OnEditFocusLost", brightness)
+    window.wimMaxPicker = button
+    function button:showPreview()
+        if not window.wimMaxDemo or (openPanel and openPanel ~= self.panel) then return end
+        self.panel = self.panel or createPanel(self, box)
+        self.panel:open()
+        return self.panel
+    end
     button:SetScript("OnClick", function()
         hideButtonTip()
         box:SetFocus()

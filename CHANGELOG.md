@@ -4,6 +4,39 @@
 <!-- Describe what players will notice. Mention a setting only when the setting itself is the change or players need it to use the feature. -->
 <!-- Compare each release with the previous published version. Omit regressions introduced and fixed between releases. -->
 
+## 1.0.0-beta.6
+
+2026-12-29 (r444)
+
+### New features
+
+**Quick Settings**
+
+Access your most frequently used WIM and WIM Max settings without leaving your conversations. Available in all supported skins.
+
+Right-click the WIM Max minimap button, click the **gear icon** in a conversation window, or type `/wimmax qs` or `/wimmax quicksettings`.
+
+Entries marked **(WIM)** directly update WIM's own settings. The **WIM Settings** and **Max Settings** links provide access to the full configuration panels.
+
+The gear icon is **enabled by default**. You can show or hide it in whisper and chat windows under **Appearance → Title bar → Show "Quick Settings" button**. The minimap shortcut and slash commands remain available regardless of this setting.
+
+**Commands**
+
+Discover all available WIM Max commands in the new **Commands** settings page.
+
+- Type `/wimmax help` or click **View Guide** on the WIM Max overview.
+- Click any command to select it for copying.
+
+### Changes and improvements
+
+- Updated the tested WIM version to 3.20.3.
+
+### Fixes
+
+- The portrait tooltip now displays both the Battle.net status and the active WoW edition when Battle.net reports Away or Busy while WoW reports Online.
+- Fixed a Lua error that could occur when clicking the gold field in the trade window while a whisper had an unread message. Thanks to Rambomst (#3).
+- Fixed an issue where enabling a chat module could cause member counts and status rings to disappear from existing chat windows.
+
 ## 1.0.0-beta.5
 
 2026-12-13 (r419)

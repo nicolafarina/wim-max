@@ -18,7 +18,7 @@ end
 -- A player can legitimately be guildless. Use the level as the signal that
 -- WIM already has details, whether from the group, guild, Battle.net or /who.
 local function needsLookup(win, status)
-    if win.type ~= "whisper" or win.isBN or win.isGM or status == "offline" then return false end
+    if addon.WindowKind(win) ~= "whisper" or win.isBN or win.isGM or status == "offline" then return false end
     local name, level = win.theUser, win.level
     if restricted(name) or restricted(level) then return false end
     if type(name) ~= "string" or not name:match("^[^-]+") or name:find('[%c|"]') then return false end
@@ -116,7 +116,7 @@ local function tooltip(button)
     local text = "Click to look up level, guild and location."
     if button.busy then
         text = "Looking up player details..."
-    elseif pending or GetTime() < retryAt then
+    elseif not button.window.wimMaxDemo and (pending or GetTime() < retryAt) then
         text = "Please wait a moment before trying again."
     end
     if not tip:IsOwned(button) then
@@ -180,7 +180,7 @@ end
 local function syncNoGuild(win, status)
     local old = win.wimMaxNoGuildPrefix
     if not old and not win.wimMaxNoGuildUser then return end
-    if win.type ~= "whisper" or win.isBN or win.isGM or status == "offline" or win.online == false
+    if addon.WindowKind(win) ~= "whisper" or win.isBN or win.isGM or status == "offline" or win.online == false
         or restricted(win.theUser) or win.theUser ~= win.wimMaxNoGuildUser or win.wimMaxGuildmate
         or restricted(win.guild) or win.guild ~= "" or restricted(win.level) or (tonumber(win.level) or 0) <= 0 then
         win.wimMaxNoGuildUser = nil
@@ -193,7 +193,7 @@ local function syncNoGuild(win, status)
     if old and full:sub(1, #old) == old then line = full:sub(#old + 1) end
     local prefix
     local family = addon.SkinFamily()
-    if win.wimMaxNoGuildUser and family and addon.Option("showNoGuild")
+    if win.wimMaxNoGuildUser and family and addon.Option("showNoGuild", win)
         and not restricted(win.race) and not restricted(win.class) then
         local skin = WIM.GetSelectedSkin()
         local style = skin.message_window.widgets.char_info
@@ -351,6 +351,7 @@ end
 
 local function search(button)
     local win = button.window
+    if win.wimMaxDemo then return end
     if not needsLookup(win, button.status) or not addon.SkinFamily() then return end
     if pending or GetTime() < retryAt then
         if button.hover then tooltip(button) end

@@ -75,7 +75,7 @@ local function makeBrowser(parent)
             button.stripe:SetShown(i == index)
         end
 
-        local offset = 0
+        local offset, indent = 0, 0
         for i, block in ipairs(entry.blocks) do
             local row = rows[i]
             if not row then
@@ -87,15 +87,21 @@ local function makeBrowser(parent)
                 row.bullet:SetText("•")
                 rows[i] = row
             end
-            local heading, bullet = block[1] == "heading", block[1] == "bullet"
-            if heading and i > 1 then offset = offset + 8 end
-            local inset = bullet and 15 or 0
-            row.text:SetFontObject(heading and GameFontNormal or GameFontHighlight)
+            local kind, bullet = block[1], block[1] == "bullet"
+            if kind == "heading" then
+                indent = 0
+                if i > 1 then offset = offset + 8 end
+            elseif kind == "subheading" then
+                if indent > 0 then offset = offset + 5 end
+                indent = 8
+            end
+            local inset = indent + (bullet and 15 or 0)
+            row.text:SetFontObject(kind == "heading" and GameFontNormal or GameFontHighlight)
             row.text:SetWidth(body:GetWidth() - inset - 2)
             row.text:SetPoint("TOPLEFT", body, "TOPLEFT", inset, -offset)
-            row.text:SetText(block[2])
+            row.text:SetText(kind == "subheading" and ("|cffffd98a" .. block[2] .. "|r") or block[2])
             row.text:Show()
-            row.bullet:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -offset)
+            row.bullet:SetPoint("TOPLEFT", body, "TOPLEFT", indent, -offset)
             row.bullet:SetShown(bullet)
             offset = offset + math.ceil(row.text:GetStringHeight()) + 6
         end
@@ -212,7 +218,8 @@ function addon.CheckReleaseNotes()
         state.announcedBuild = addon.buildLabel
         chat("Updated to " .. addon.buildLabel .. ". Type \"/wimmax whatsnew\" to view the release notes.")
     end
-    if state.read ~= release and addon.Option("showWhatsNew") then addon.OpenReleaseNotes(release, true) end
+    -- Match the manual view, including the draft in development builds.
+    if state.read ~= release and addon.Option("showWhatsNew") then addon.OpenReleaseNotes(nil, true) end
 end
 
 function addon.ResetReleaseNotes()

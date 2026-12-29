@@ -14,7 +14,7 @@ function addon.AttachInputLayout(win, box, send, separator, picker)
     -- Include the padding painted around the input row.
     row:SetHitRectInsets(-9, -9, -5, -3)
     local function restoreWhisperMouse(family)
-        if win.type == "whisper" and (family == "WIM Max" or family == "WIM Classic")
+        if addon.WindowKind(win) == "whisper" and (family == "WIM Max" or family == "WIM Classic")
             and box:IsVisible() and not box:IsMouseEnabled() then
             box:EnableMouse(true)
         end
@@ -136,8 +136,8 @@ function addon.AttachInputLayout(win, box, send, separator, picker)
         if active then
             view.lineHeight = line
             local lines = inner and inner:GetNumLines() or math.ceil(box:GetHeight()/line)
-            local amount = math.max(0, math.min(lines, addon.Option("maxInputLines")) - 1) * line
-            local followBottom = amount ~= extra and win.type == "chat" and win.widgets.chat_display:AtBottom()
+            local amount = math.max(0, math.min(lines, addon.Option("maxInputLines", win)) - 1) * line
+            local followBottom = amount ~= extra and addon.WindowKind(win) == "chat" and win.widgets.chat_display:AtBottom()
             grow(amount)
             if math.abs(row:GetHeight() - (singleHeight + extra)) > 0.01 then row:SetHeight(singleHeight + extra) end
             local padding = math.max(0, singleHeight - line)
@@ -288,7 +288,7 @@ function addon.AttachInputLayout(win, box, send, separator, picker)
         layingOut = true
         local family = addon.SkinFamily()
         local max = family == "WIM Max"
-        local wanted = max and addon.Option("maxMultiline")
+        local wanted = max and addon.Option("maxMultiline", win)
         local input = win.wimChrome and win.wimChrome.input
         if family == "WIM Modern" and input and input.scroll and not input.scroll.wimMaxArrowHook then
             input.scroll.wimMaxArrowHook = true
@@ -369,7 +369,7 @@ function addon.AttachInputLayout(win, box, send, separator, picker)
                 row:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", sideInset, bottomInset)
                 row:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -sideInset, bottomInset)
             end
-            if win.type == "chat" then layoutGroupOutput() end
+            if addon.WindowKind(win) == "chat" then layoutGroupOutput() end
             -- Keep text selection and the footer buttons above the padding.
             row:SetFrameLevel(math.max(0, (wanted and view or box):GetFrameLevel() - 1))
         end

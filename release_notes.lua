@@ -1,6 +1,27 @@
--- Generated from CHANGELOG.md by Build-Release.ps1.
+-- Generated from CHANGELOG.md and WHATS_NEW.md by Build-Release.ps1.
 local _, addon = ...
 addon.releaseHistory = {
+    {
+        version = "1.0.0-beta.6",
+        date = "December 29, 2026",
+        build = "r444",
+        blocks = {
+            {"heading", "New features"},
+            {"subheading", "Quick Settings"},
+            {"bullet", "Click the |cffffd98agear icon|r in a whisper or chat window, or right-click the WIM Max minimap button."},
+            {"bullet", "You can also type /wimmax qs or /wimmax quicksettings."},
+            {"bullet", "|cffffd98a(WIM)|r marks WIM's own settings. |cffffd98aWIM Settings|r and |cffffd98aMax Settings|r open the full panels."},
+            {"bullet", "The gear icon is |cffffd98aon by default|r in all supported skins. To hide it in conversation windows, uncheck |cffffd98aAppearance > Title bar > Show \"Quick Settings\" button|r."},
+            {"subheading", "Commands"},
+            {"bullet", "Type /wimmax help or click |cffffd98aView Guide|r in WIM Max to browse commands. Click a command to select it for copying."},
+            {"heading", "Changes and improvements"},
+            {"bullet", "Updated the tested WIM version to 3.20.3."},
+            {"heading", "Fixes"},
+            {"bullet", "The portrait tooltip now displays both the Battle.net status and the active WoW edition when Battle.net reports Away or Busy while WoW reports Online."},
+            {"bullet", "Fixed a Lua error that could occur when clicking the gold field in the trade window while a whisper had an unread message. Thanks to Rambomst (#3)."},
+            {"bullet", "Fixed an issue where enabling a chat module could cause member counts and status rings to disappear from existing chat windows."},
+        },
+    },
     {
         version = "1.0.0-beta.5",
         date = "December 13, 2026",

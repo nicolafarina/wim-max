@@ -40,7 +40,9 @@ end
 local function pulseTab(controls)
     local tab = controls:GetParent()
     local wave
-    if (controls.pulseOwner.unreadCount or 0) > 0 then
+    if controls.pulseOwner.wimMaxDemo then
+        wave = 1
+    elseif (controls.pulseOwner.unreadCount or 0) > 0 then
         -- Follow the same one-second phases as WIM's tab highlight.
         local phase = math.min(1, tab.tabStrip.flashTrack_elapsed or 0)
         wave = math.sin(math.pi * phase) * (tab.flashOn and 1 or -1)
@@ -212,28 +214,30 @@ local function updateTab(tab, padding, art, family, focus, force)
         if controls then controls:Hide() end
         return
     end
+    local demo = win.wimMaxDemo
+    if demo and tab.text:GetText() ~= demo.tabName then tab.text:SetText(demo.tabName) end
     controls = controls or makeControls(tab)
     controls:Show()
     local background = addon.IsBackgroundTab(win)
-    local whisper = background and win.type == "whisper"
+    local whisper = background and addon.WindowKind(win) == "whisper"
     -- WIM reassigns childObj when it rebuilds a strip. Read that window's
     -- EditBox even if it is hidden or its draft reminder is inactive.
-    local draft = whisper and addon.Option("showTabDraft")
+    local draft = whisper and addon.Option("showTabDraft", win)
         and hasDraft(win.widgets.msg_box, force or controls.draftShown == nil) or false
     local unread = false
-    if whisper and addon.Option("showTabUnread") then
-        unread = (win.unreadCount or 0) > 0
+    if whisper and addon.Option("showTabUnread", win) then
+        unread = (demo and demo.tabUnread) or (win.unreadCount or 0) > 0
             or (win.wimMaxUnreadRim and win.wimMaxUnreadRim:IsShown())
             or (win.wimMaxHasScrollUnread and win.wimMaxHasScrollUnread())
-    elseif background and win.type == "chat" and addon.Option("showTabUnread") then
+    elseif background and addon.WindowKind(win) == "chat" and addon.Option("showTabUnread", win) then
         unread = (win.unreadCount or 0) > 0
     end
     if not unread or controls.pulseOwner ~= win then
         stopPulse(controls)
     end
 
-    local showClose = addon.Option("showTabClose")
-    setHovered(controls, focus == tab or focus == controls.close, showClose)
+    local showClose = addon.Option("showTabClose", win)
+    setHovered(controls, (demo and demo.tabHover) or focus == tab or focus == controls.close, showClose)
     local title = tab.text:GetText()
     local font, fontHeight, flags = tab.text:GetFont()
     if not (tab:IsVisible() and title and title ~= "" and font and fontHeight) then

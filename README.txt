@@ -1,24 +1,62 @@
-WIM Max 1.0.0-beta.5 (r419)
+WIM Max 1.0.0-beta.6 (r444)
 Author: Nicola Farina (Angor)
 Supported client: WoW Forever only (Interface 16001)
-Tested with WIM 3.20.2. Newer versions of WIM may also work.
+Tested with WIM 3.20.3. Newer versions of WIM may also work.
 
 WIM Max is an extension for WoW Instant Messenger (WIM) that lets you keep important whisper windows visible, see the status of characters and Battle.net contacts, and pick up conversations where you left off with unread message indicators and draft reminders. It also brings an emoticon picker and much more to WIM Classic, WIM Modern, and the included Max skin.
 
 Installation
 Install and enable WIM. With the game closed, extract this archive into
 _forever_/Interface/AddOns. WIM_Max/WIM_Max.toc should sit alongside the
-separate WIM addon folder. Type /wimmax to open settings or /wimmax whatsnew to browse the changelog.
+separate WIM addon folder.
+
+Commands
+Type /wimmax to open settings or /wimmax whatsnew to browse release notes.
+Type /wimmax help or click View Guide on the WIM Max overview to open
+the Commands page. Click a command to select it for copying. Press Escape
+to leave the field. Commands are case-insensitive.
 
 Choosing a skin
 A fresh installation selects WIM Max the first time WIM is available.
-Use the WIM skin dropdown in /wimmax or the window skin selector in WIM to switch.
-WIM remembers later choices. Open windows update immediately.
+Open Quick Settings > Window Skin to try Max, Classic, Modern, or their
+supported variants. The dot marks the active skin. Each click updates all
+open windows and tabs immediately. The submenu stays open so you can
+compare skins. WIM remembers your choice.
+You can also switch skins in /wimmax or WIM Settings.
 
 Supported skins are WIM Max, WIM Classic (Default, Blue, Green, Red,
 Yellow) and WIM Modern (Default and Compact). Selecting another skin
 turns off the enhancements. The /wimmax information page remains available
 and shows whether WIM and a supported skin are active.
+
+Quick Settings
+Type /wimmax qs or /wimmax quicksettings to open or close Quick Settings.
+Both commands work even when the minimap button and the gear are hidden.
+Right-click the WIM Max minimap button or click the gear in a whisper or
+chat window. On the Max skin, open the three dots to see grouped buttons.
+Above Close, WIM Settings opens WIM's options. Max Settings opens the
+WIM Max overview, just like /wimmax or a left-click on the minimap button.
+The gear is visible by default. Turn off Show "Quick Settings" button
+under Max Settings > Appearance > Title bar to hide it in all skins.
+Right-clicking the minimap button still opens Quick Settings.
+
+Keep New Windows Visible pins new windows so they stay visible when idle.
+Existing windows keep their pin state. To use this option, enable the
+"Keep visible" pin under Appearance.
+
+Entries marked (WIM) update WIM's own settings immediately.
+Hide During Combat also applies to pinned windows. WIM still uses your
+Wait While Typing and Only While in an Instance preferences under
+Windows > Combat Auto-Hide.
+Hover over a row with an arrow to open its submenu, or click to open it
+immediately. It stays open while you change options. Click outside the
+submenu to dismiss it.
+Chat Windows lets you toggle Party Chat, Raid Chat, and Guild Chat
+individually. Turning a chat off leaves existing windows and drafts open.
+Tabbed Windows controls grouping for new whispers and chat windows.
+Sound Notifications lets you toggle sounds for incoming whispers and
+incoming chat messages separately. Use WIM Settings for outgoing sounds.
+Streamer Mode hides personal account details.
 
 Whisper windows
 In all three skins, character and Battle.net whispers use the same icons
@@ -55,6 +93,8 @@ group membership share one line. Account notes stay in account whispers.
 Streamer Mode hides personal account names and notes.
 
 Hover over the portrait for your contact's status and WoW edition.
+If Battle.net reports Away or Busy while WoW reports Online, the tooltip
+shows the account status first and the WoW edition on a second line.
 In Battle.net whispers, friends playing a different edition of WoW
 show that edition's icon in the portrait when Battle.net provides it.
 Classic and Modern show a status dot. Max uses a ring.

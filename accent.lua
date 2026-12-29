@@ -20,7 +20,9 @@ end
 
 local function whisperBorderColor(win, info)
     local settings = database()
-    if win.type ~= "whisper" or not settings.whisperClassAccent then return nil end
+    local enabled = settings.whisperClassAccent
+    if win.wimMaxDemo then enabled = win.wimMaxDemo.scene == "classes" end
+    if addon.WindowKind(win) ~= "whisper" or not enabled then return nil end
     if win.isBN and (not win.bn or win.bn.client ~= BNET_CLIENT_WOW) then return settings.accent end
     if not info or info.tag == "GM" then return settings.accent end
     local hex = info.color
@@ -80,7 +82,8 @@ local function tintEdges(edges, r, g, b, alpha)
 end
 
 local function focusMode(win, focused)
-    if focused and addon.SkinFamily() == "WIM Max" and database().highlightTextbox ~= false then
+    if win.wimMaxDemo then focused = win.wimMaxDemo.focus end
+    if focused and addon.SkinFamily() == "WIM Max" and (win.wimMaxDemo or database().highlightTextbox ~= false) then
         return win.wimMaxExpandedInput and "expanded" or "single"
     end
 end
@@ -536,6 +539,12 @@ local function accountRosterName(win, account)
 end
 
 local function contactState(win)
+    local demo = win.wimMaxDemo
+    if demo then
+        return demo.status, demo.source, demo.account, demo.friend, demo.game, demo.guildmate, demo.group
+    end
+    -- The factory paints once before its onBeforeReturn callback.
+    if addon.demoCreating and win.theUser == addon.demoCreating then return end
     local account, friend, game, characterAbsent
     local guildStatus, guildmate, group
     if win.isBN then
@@ -729,6 +738,9 @@ local groupLabels = {
 
 -- The account is a display hint for the active character, never a whisper address.
 local function linkedAccountSuffix(win, account, game)
+    if win.wimMaxDemo and not win.isBN and account then
+        return " (" .. (clientIcon("App") or "") .. account.accountName .. ")"
+    end
     if win.isBN or not account or (WIM.db and WIM.db.streamMode) then return end
     local match = conversationAccounts[win]
     if not match or not match.verified or match.id ~= account.bnetAccountID or match.key ~= whisperKey(win.theUser) then return end
@@ -738,7 +750,7 @@ end
 
 local function addContactDetails(win, account, friend, guildmate, group, activeGame)
     local relation = friendType(account, friend)
-    local private = WIM.db and WIM.db.streamMode
+    local private = not win.wimMaxDemo and WIM.db and WIM.db.streamMode
     -- Keep the gold friendship marker in the same column as guild and group.
     -- An account whisper already shows the account name on its title line.
     local line = friendLabels[relation]
@@ -819,8 +831,19 @@ local function showContactTooltip(win, status, source, account)
     if win.isBN and status == "offline" and accountOffline(account) then
         local last = lastOnlineLabel(account.lastOnlineTime)
         if last then GameTooltip:AddLine(last, 0.8, 0.8, 0.8) end
+    elseif win.isBN and source == "Battle.net" and (status == "afk" or status == "dnd") then
+        -- A game AFK or DND would already be the primary label. Keep the
+        -- active WoW edition visible when only the account is Away or Busy.
+        local game = account and account.gameAccountInfo
+        if game and game.isOnline and game.clientProgram == "WoW" then
+            local online = presenceLabel("online", wowEdition(game.wowProjectID), account)
+            GameTooltip:AddLine(online, 0.8, 0.8, 0.8)
+        end
     end
     GameTooltip:Show()
+end
+function addon.ShowPortraitTooltip(win)
+    showContactTooltip(win, contactState(win))
 end
 
 local presenceWindows = setmetatable({}, {__mode = "k"})
@@ -895,7 +918,7 @@ local function syncFriendDetails(win, game)
     local raceChanged = syncFriendField(win, supplied, "race", game and game.raceName)
     syncFriendField(win, supplied, "location", game and game.areaName)
     win.wimMaxFriendFields = next(supplied) and supplied or nil
-    if win.type ~= "whisper" then return end
+    if addon.WindowKind(win) ~= "whisper" then return end
     if classChanged then
         if not classInfo(win.class) then
             -- WIM sets these when a class is known, but leaves them alone for a blank class.
@@ -951,7 +974,9 @@ local function syncAccountHeader(win, account)
     -- WIM appends the active character in SendWho, but can keep that suffix
     -- when the friend returns to the launcher. Keep the whisper address intact.
     local title
-    if WIM.db and WIM.db.streamMode then
+    if win.wimMaxDemo then
+        title = account.accountName
+    elseif WIM.db and WIM.db.streamMode then
         title = privateAccountName(account)
     elseif win.theUser then
         title = WIM.utils.GetReadableName(win.theUser)
@@ -1104,7 +1129,7 @@ end
 local function updatePresence(win)
     local border = win.wimMaxPresence
     local icon = win.widgets.class_icon
-    if not presenceWindows[win] or win.type ~= "whisper" or not icon then
+    if not presenceWindows[win] or addon.WindowKind(win) ~= "whisper" or not icon then
         syncWhisperTitle(win)
         addon.SetHeaderFriendship(win, nil)
         syncFriendDetails(win, nil)
@@ -1192,7 +1217,7 @@ local function updatePresence(win)
     syncFriendDetails(win, status ~= "offline" and game or nil)
     addon.SyncPlayerLookup(win, status)
     -- All supported skins share the offline portrait. Unknown keeps WIM's icon.
-    local showStatus = database().presenceBorder ~= false
+    local showStatus = win.wimMaxDemo or database().presenceBorder ~= false
     local edition, isRetail = editionArtwork(win, status, account)
     setContactPortrait(win, showStatus and status == "offline", edition, showStatus and isRetail)
     border:SetShown(icon:IsShown())
@@ -1241,7 +1266,7 @@ local function updatePresence(win)
 end
 
 local function isConversation(win)
-    return win.type == "whisper" or win.type == "chat"
+    return addon.WindowKind(win) == "whisper" or addon.WindowKind(win) == "chat"
 end
 
 local function setupDraft(win, supported)
@@ -1297,7 +1322,7 @@ local function setupDraft(win, supported)
                 if plain ~= draft then box:SetText(plain) end
             end
             local max = family == "WIM Max"
-            local enabled = isConversation(win) and family ~= nil and addon.Option("showEmoticons")
+            local enabled = isConversation(win) and family ~= nil and addon.Option("showEmoticons", win)
                 and WIM.GetEmotes ~= nil and WIM.GetEmoteTexture ~= nil
             -- Classic scrolls a single-line EditBox. Reserve a real column
             -- outside its right edge so its native caret scrolls with the text.
@@ -1347,14 +1372,14 @@ local function setupDraft(win, supported)
         local function pulseText()
             local r, g, b, a = box:GetTextColor()
             if appliedAlpha == nil or math.abs(a - appliedAlpha) > 0.006 then baseAlpha = a end
-            local phase = (GetTime() - changedAt - addon.Option("draftDelay")) * math.pi
+            local phase = win.wimMaxDemo and 0 or (GetTime() - changedAt - addon.Option("draftDelay")) * math.pi
             appliedAlpha = baseAlpha * (0.80 + 0.20 * math.cos(phase))
             box:SetTextColor(r, g, b, appliedAlpha)
         end
         -- Tint opaque strokes so the static skin border cannot shine through at the trough.
         local pulseStarted
         local function pulseMax()
-            local elapsed = GetTime() - pulseStarted
+            local elapsed = win.wimMaxDemo and 1.7 or GetTime() - pulseStarted
             -- Crossfade from the resting artwork before the first rise.
             local mix = math.min(1, elapsed / 0.3)
             mix = mix * mix * (3 - 2 * mix)
@@ -1379,7 +1404,7 @@ local function setupDraft(win, supported)
         local function refresh()
             local family = addon.SkinFamily()
             local max = family == "WIM Max"
-            local native = win.type == "whisper" and (family == "WIM Classic" or family == "WIM Modern")
+            local native = addon.WindowKind(win) == "whisper" and (family == "WIM Classic" or family == "WIM Modern")
             local text = (max or native) and (box:IsVisible() or addon.IsBackgroundTab(win)) and box:GetText() or ""
             local ready = text:find("%S") ~= nil
             local now = GetTime()
@@ -1387,8 +1412,9 @@ local function setupDraft(win, supported)
                 lastText = text
                 changedAt = ready and now or nil
             end
-            local deadline = changedAt and addon.Option("draftBorder") and changedAt + addon.Option("draftDelay")
+            local deadline = not win.wimMaxDemo and changedAt and addon.Option("draftBorder") and changedAt + addon.Option("draftDelay")
             local blink = deadline and now >= deadline
+            if win.wimMaxDemo then blink = ready and win.wimMaxDemo.scene == "idle" end
             -- One pending check per window. If typing postpones the deadline,
             -- the existing timer wakes up and schedules the remaining delay.
             if reminderTimer and (not deadline or blink or deadline < scheduledAt) then
@@ -1563,7 +1589,7 @@ end)
 local function paint(win)
     local family = addon.SkinFamily()
     local active = family == "WIM Max"
-    presenceWindows[win] = win.type == "whisper" and (active or family == "WIM Classic" or family == "WIM Modern") or nil
+    presenceWindows[win] = addon.WindowKind(win) == "whisper" and (active or family == "WIM Classic" or family == "WIM Modern") or nil
     if presenceWindows[win] and not win.wimMaxPresenceHooked then
         win.wimMaxPresenceHooked = true
         win:HookScript("OnShow", refreshWhisper)
@@ -1574,8 +1600,14 @@ local function paint(win)
     windowSkins[win] = (active or isConversation(win)) and family or nil
     setupDraft(win, windowSkins[win] ~= nil)
     if not active and previousSkin ~= "WIM Max" then return end
-    paintAccent(win, active, active and database().accent or nil)
+    local accent = database().accent
+    if win.wimMaxDemo then accent = win.wimMaxDemo.accent end
+    paintAccent(win, active, active and accent or nil)
     paintWindowBorder(win, active and whisperBorderColor(win, info) or nil)
+end
+
+addon.PaintDemo = function(win)
+    if win.wimMaxDemo then paint(win) end
 end
 
 hooksecurefunc(WIM, "ApplySkinToWindow", paint)

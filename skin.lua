@@ -6,16 +6,10 @@ if not addon.hasWIM then return end
 local WIM = WIM
 if not WIM or type(WIM.RegisterSkin) ~= "function" then return end
 
--- WIM registers each bundled variant separately, using localized Classic colors.
 -- Use the family for behavior and the selected skin itself for its artwork.
-local skinFamilies = {
-    ["WIM Max"] = "WIM Max",
-    ["WIM Classic"] = "WIM Classic",
-    ["WIM Modern"] = "WIM Modern",
-    ["WIM Modern - Compact"] = "WIM Modern",
-}
-for _, color in ipairs({"Blue", "Green", "Red", "Yellow"}) do
-    skinFamilies["WIM Classic - " .. WIM.L[color]] = "WIM Classic"
+local skinFamilies = {}
+for _, choice in ipairs(addon.SkinChoices) do
+    skinFamilies[choice.name] = choice.family
 end
 function addon.SkinFamily()
     local selected = WIM.GetSelectedSkin()
@@ -359,6 +353,8 @@ local function attachWindowAlert(window)
         return not widgets.msg_box:HasFocus() and not window:IsMouseOver() and "flashIdle"
     end
     rim:SetScript("OnShow", function()
+        if window.wimMaxDemo then rim:SetAlpha(0.90) return end
+        rim:SetAlpha(1)
         if not rimPulse:IsPlaying() then rimPulse:Play() end
     end)
     local function markRead()
@@ -625,6 +621,7 @@ local function attachScrollThumb(window)
         strip:SetFrameLevel(jump:GetFrameLevel())
         strip:EnableMouse(false)
         local meter = CreateFrame("Frame", nil, strip)
+    strip.meter, strip.badge = meter, badge
         meter.parentWindow = window
         meter:SetPoint("LEFT", 1, 0)
         meter:SetHeight(18)
@@ -682,9 +679,12 @@ local function attachScrollThumb(window)
         window:HookScript("OnShow", updateProgress)
         window.wimMaxFooter = function()
             local family = addon.SkinFamily()
+            -- In previews leave some air under the last message. Classic
+            -- anchors the meter to the log, so compensate to keep it still.
+            local historyPad = window.wimMaxDemo and 3 or 0
             meter:ClearAllPoints()
             if family == "WIM Classic" then
-                meter:SetPoint("TOPLEFT", chat, "BOTTOMLEFT", 0, -4)
+                meter:SetPoint("TOPLEFT", chat, "BOTTOMLEFT", 0, -4 - historyPad)
             else
                 meter:SetPoint("LEFT", strip, "LEFT", family == "WIM Max" and -1 or 1, 0)
             end
@@ -720,7 +720,7 @@ local function attachScrollThumb(window)
                     strip:SetPoint("BOTTOMRIGHT", input, "TOPRIGHT", 0, gap)
                     local top, base = strip:GetTop(), window:GetBottom()
                     if not top or not base then return end
-                    local target = top - base + inset + 2
+                    local target = top - base + inset + 2 + historyPad
                     if math.abs(y - target) > 0.05 then
                         window.wimMaxStatusY = target
                         local atBottom = chat:AtBottom()
@@ -761,11 +761,16 @@ local function attachScrollThumb(window)
                 jump:Hide()
                 return
             end
-            jump:SetShown(addon.Option("showJump"))
-            badge:SetShown(unread > 0 and addon.Option("showJump") and addon.Option("showCount"))
-            if unread > 0 and addon.Option("showJump") and addon.Option("pulseJump") then
+        if window.wimMaxDemo and window.wimMaxDemo.unread then
+            unread, firstUnread = window.wimMaxDemo.unread, window.wimMaxDemo.firstUnread
+            countText:SetText(tostring(unread))
+            badge:SetWidth(math.max(16, countText:GetStringWidth() + 6))
+        end
+            jump:SetShown(addon.Option("showJump", window))
+            badge:SetShown(unread > 0 and addon.Option("showJump", window) and addon.Option("showCount", window))
+            if unread > 0 and addon.Option("showJump", window) and addon.Option("pulseJump", window) then
                 light:Show()
-                if not pulse:IsPlaying() then pulse:Play() end
+                if not window.wimMaxDemo and not pulse:IsPlaying() then pulse:Play() end
             else
                 pulse:Stop()
                 light:Hide()
@@ -1120,7 +1125,7 @@ end
 -- hidden header must not assign the next conversation its default early.
 local function isPinned(window)
     if window.wimMaxPinned == nil and window.initialized then
-        window.wimMaxPinned = addon.Option("keepVisibleDefault")
+        window.wimMaxPinned = addon.Option("keepVisibleDefault", window)
     end
     return window.wimMaxPinned == true
 end
@@ -1229,7 +1234,7 @@ local function headerPin(window)
     end
     local function sync()
         local enabled = isPinned(window)
-        if enabled and addon.Option("showPin") then keepBright() else release() end
+        if (enabled or window.wimMaxDemo) and addon.Option("showPin", window) then keepBright() else release() end
         drawHeaderToggle(pin, "pin", enabled)
     end
     pin.sync, pin.release = sync, release
@@ -1247,6 +1252,8 @@ hooksecurefunc(WIM, "CallModuleFunction", function(event, window)
         window.wimMaxPin.sync()
     end
     if event ~= "OnWindowDestroyed" or not window then return end
+    addon.CloseQuickSettings(window)
+    if window.wimMaxStoppedChat then addon.ReleaseStoppedChat(window) end
     -- WIM 3.20.2 draws the next portrait before it assigns the new whisper
     -- type. It also refreshes pooled frames still marked as Battle.net.
     -- Release the old account only after WIM finishes closing the whisper.
@@ -1270,7 +1277,7 @@ local function watchHeaderClick(window, button)
 end
 
 local function placeHeaderLock(window, edge)
-    if window.type == "demo" then
+    if addon.WindowKind(window) == "demo" then
         if window.wimMaxLock then window.wimMaxLock:Hide() end
         return edge
     end
@@ -1310,6 +1317,8 @@ local function rosterKey(name, realm)
 end
 
 local function inWhisperGroup(window)
+    if window.wimMaxDemo then return window.wimMaxDemo.group ~= nil end
+    if addon.demoCreating and window.theUser == addon.demoCreating then return false end
     if not window.isBN then
         -- Use exactly the party/raid lookup that supplies the group glyph.
         return addon.GroupMembership and addon.GroupMembership(window.theUser) ~= nil
@@ -1341,7 +1350,7 @@ end
 local function updateContactShortcut(window, button)
     local texture = button.icon and button.icon:GetTexture()
     local hidden
-    if window.type == "whisper" and texture then
+    if addon.WindowKind(window) == "whisper" and texture then
         if texture == inviteSample:GetTexture() then
             hidden = inWhisperGroup(window)
         elseif texture == friendSample:GetTexture() then
@@ -1398,6 +1407,70 @@ local function headerMenu(window, pin)
     return menu
 end
 
+local function quickButton(window, edge)
+    local button = window.wimMaxQuick
+    local kind = addon.WindowKind(window)
+    if (kind ~= "whisper" and kind ~= "chat") or not addon.Option("showQuickSettings", window) then
+        if button then
+            button:Hide()
+            button.divider:Hide()
+            if button.wimMaxHome then
+                button:SetParent(button.wimMaxHome)
+                button.wimMaxHome = nil
+            end
+        end
+        return
+    end
+    if not button then
+        button = CreateFrame("Button", nil, window)
+        window.wimMaxQuick = button
+        button.parentWindow = window
+        button:SetSize(20, 20)
+        button.divider = button:CreateTexture(nil, "ARTWORK")
+        button.divider:SetSize(1, 17)
+        button.divider:SetColorTexture(0.82, 0.69, 0.47, 0.42)
+        button.divider:SetPoint("RIGHT", button, "LEFT", -3, 0)
+        button:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:SetText("Quick Settings")
+            GameTooltip:Show()
+        end)
+        button:SetScript("OnLeave", hideHeaderToggleTip)
+        button:SetScript("OnHide", hideHeaderToggleTip)
+        button:SetScript("OnClick", function(self)
+            hideHeaderToggleTip(self)
+            if window.wimMaxMenu then window.wimMaxMenu.panel:Hide() end
+            addon.ToggleQuickSettings(window)
+        end)
+        window:HookScript("OnHide", addon.CloseQuickSettings)
+        watchHeaderClick(window, button)
+    end
+    local max = addon.SkinFamily() == "WIM Max"
+    if button.maxStyle ~= max then
+        button.maxStyle = max
+        button:SetNormalTexture(path .. (max and "quick_settings.png" or "quick_settings_native.png"))
+        -- Both gears have very little transparent padding. Keep the 20px hit box.
+        local icon = button:GetNormalTexture()
+        icon:ClearAllPoints()
+        icon:SetSize(17, 17)
+        icon:SetPoint("CENTER", button, "CENTER")
+        button:SetHighlightTexture(path .. (max and "header_hover.png" or "quick_settings_native.png"), "ADD")
+        if max then
+            sizeHeaderHighlight(button)
+        else
+            local highlight = button:GetHighlightTexture()
+            highlight:ClearAllPoints()
+            highlight:SetAllPoints(icon)
+        end
+    end
+    button.divider:Hide()
+    button:ClearAllPoints()
+    button:SetPoint("RIGHT", edge, "LEFT", -3, 0)
+    button:SetFrameLevel(math.max(window:GetFrameLevel() + 2, edge:GetFrameLevel()))
+    button:Show()
+    return button
+end
+
 local nativeHeaderWindows = setmetatable({}, {__mode = "k"})
 -- The slot spans the free title bar and never depends on the text or icons.
 local function anchorModernSlot(window, edge, relative, x, y)
@@ -1420,7 +1493,7 @@ local function boundModernTitle(title, slot, inset)
 end
 
 local function fitModernTitle(window)
-    if window.type == "whisper" and nativeHeaderWindows[window] == "WIM Modern"
+    if addon.WindowKind(window) == "whisper" and nativeHeaderWindows[window] == "WIM Modern"
         and addon.SkinFamily() == "WIM Modern" and WIM.LayoutThemedHeader then
         local slot = window.wimMaxTitleSlot
         if slot then boundModernTitle(window.widgets.from, slot, window.wimMaxContactInset or 0) end
@@ -1431,12 +1504,12 @@ end
 local function layoutNativeHeader(window)
     local widgets = window.widgets
     local edge = widgets.close
-    if window.type == "whisper" or window.type == "chat" then
+    if addon.WindowKind(window) == "whisper" or addon.WindowKind(window) == "chat" then
         local pin = headerPin(window)
         pin:ClearAllPoints()
         pin:SetPoint("RIGHT", edge, "LEFT", -3, 0)
         pin:SetFrameLevel(math.max(window:GetFrameLevel() + 2, edge:GetFrameLevel()))
-        pin:SetShown(addon.Option("showPin"))
+        pin:SetShown(addon.Option("showPin", window))
         pin.sync()
         watchHeaderClick(window, pin)
         if pin:IsShown() then edge = pin end
@@ -1445,6 +1518,7 @@ local function layoutNativeHeader(window)
         resetPin(window)
     end
     edge = placeHeaderLock(window, edge)
+    edge = quickButton(window, edge) or edge
     local history = widgets.history
     if history then
         -- WIM keeps History shown at zero alpha when there are no messages to browse.
@@ -1458,7 +1532,7 @@ local function layoutNativeHeader(window)
     -- Always start from the selected skin. The live point already includes
     -- our previous inset and Modern Compact has a different left margin.
     local point, _, relative, x, y = unpack(WIM.GetSelectedSkin().message_window.widgets.from.points[1])
-    local inset = window.type == "whisper" and window.wimMaxContactInset or 0
+    local inset = addon.WindowKind(window) == "whisper" and window.wimMaxContactInset or 0
     if point == "LEFT" or point == "TOPLEFT" then
         title:ClearAllPoints()
         title:SetPoint(point, window, relative, x + inset, y)
@@ -1469,7 +1543,7 @@ local function layoutNativeHeader(window)
             title:SetPoint("RIGHT", edge, "LEFT", -5, 0)
         end
         title:SetWordWrap(false)
-        if nativeHeaderWindows[window] == "WIM Modern" and window.type == "whisper" then
+        if nativeHeaderWindows[window] == "WIM Modern" and addon.WindowKind(window) == "whisper" then
             anchorModernSlot(window, edge, relative, x, y)
             if not window.wimMaxTitleFitHook then
                 window.wimMaxTitleFitHook = true
@@ -1507,11 +1581,12 @@ local function layoutHeader(window)
     watchHeaderClick(window, edge)
     watchHeaderClick(window, w.close)
     watchHeaderClick(window, w.history)
-    edge:SetShown(addon.Option("showPin"))
+    edge:SetShown(addon.Option("showPin", window))
     edge.sync()
-    if not addon.Option("showPin") then edge = w.close end
+    if not addon.Option("showPin", window) then edge = w.close end
     local fixedEdge = placeHeaderLock(window, edge)
-    edge = fixedEdge
+    local quick = quickButton(window, fixedEdge)
+    edge = quick or fixedEdge
     local hasHistory = w.history and w.history:IsShown() and w.history:GetAlpha() > 0
     if w.history then w.history:EnableMouse(hasHistory) end
     local bar = w.shortcuts
@@ -1560,6 +1635,7 @@ local function layoutHeader(window)
             if btn.isEnabled and btn:IsShown() then table.insert(controls, btn) end
         end
     end
+    if quick then table.insert(controls, quick) end
     local info = w.char_info
     -- Measure the complete WIM line before deciding how much room the buttons need.
     local full = info and window.wimMaxFullGuildLine
@@ -1568,22 +1644,28 @@ local function layoutHeader(window)
     local lookupInset = window.wimMaxLookupInset or 0
     local needed = math.max(w.from:GetUnboundedStringWidth() + friendInset, info and info:GetUnboundedStringWidth() + lookupInset or 0)
     local room = window:GetWidth() - 51 - 60 - 23 * #controls
-    if window.type ~= "demo" then room = room - 23 end
-    local compact = #controls > 0 and (addon.Option("alwaysGroupHeaderButtons") or needed > room)
+    if addon.WindowKind(window) ~= "demo" then room = room - 23 end
+    local compact = #controls > 0 and (addon.Option("alwaysGroupHeaderButtons", window) or needed > room)
     menu:SetShown(compact)
+    local gap = quick and #controls > 1 and 4 or 0
     for index, btn in ipairs(controls) do
         if compact then
             if not btn.wimMaxHome then btn.wimMaxHome = btn:GetParent() end
             if btn:GetParent() ~= menu.panel then btn:SetParent(menu.panel) end
             btn:ClearAllPoints()
-            btn:SetPoint("LEFT", menu.panel, "LEFT", 3 + (index - 1) * 23, 0)
+            local inset = btn == quick and gap or 0
+            btn:SetPoint("LEFT", menu.panel, "LEFT", 3 + (index - 1) * 23 + inset, 0)
+            if btn == quick then
+                btn:SetFrameLevel(menu.panel:GetFrameLevel() + 1)
+                btn.divider:SetShown(gap > 0)
+            end
         elseif btn.wimMaxHome then
             btn:SetParent(btn.wimMaxHome)
             btn.wimMaxHome = nil
         end
     end
     if compact then
-        menu.panel:SetWidth(3 + #controls * 23)
+        menu.panel:SetWidth(3 + #controls * 23 + gap)
         edge = menu
     end
     if info then
@@ -1597,7 +1679,7 @@ local function layoutHeader(window)
         local prefix = window.wimMaxNoGuildPrefix or (guild and "<" .. guild .. ">")
         local color = full:match("^(|c%x%x%x%x%x%x%x%x)") or ""
         local start = #color + 1
-        if addon.Option("hideGuild") and prefix and full:sub(start, start + #prefix - 1) == prefix
+        if addon.Option("hideGuild", window) and prefix and full:sub(start, start + #prefix - 1) == prefix
             and (info:IsTruncated() or info:GetUnboundedStringWidth() > info:GetWidth()) then
             window.wimMaxFullGuildLine = full
             info:SetText(color .. full:sub(start + #prefix):gsub("^%s+", ""))
@@ -1607,7 +1689,7 @@ local function layoutHeader(window)
     end
     if lookupInset > 0 then addon.PositionPlayerLookup(window) end
     w.from:ClearAllPoints()
-    if window.type == "chat" then
+    if addon.WindowKind(window) == "chat" then
         w.from:SetPoint("LEFT", w.class_icon, "RIGHT", 2, 0)
         w.from:SetPoint("RIGHT", edge, "LEFT", -8, 0)
     else
@@ -1715,7 +1797,7 @@ if WIM.LayoutThemedHeader then
 end
 
 function addon.SetHeaderFriendship(window, relation, guildmate, group)
-    local family = window.type == "whisper" and addon.SkinFamily() or nil
+    local family = addon.WindowKind(window) == "whisper" and addon.SkinFamily() or nil
     if window.wimMaxContactFamily == family and window.wimMaxFriendship == relation
         and window.wimMaxGuildmate == guildmate and window.wimMaxGroupKind == group then return end
     window.wimMaxContactFamily = family
@@ -1778,7 +1860,7 @@ end
 -- This mouse-transparent marker stays with the window even before attachment.
 local function styleResize(window, active)
     local mark = window.wimMaxResizeMark
-    if not active or window.type == "demo" then
+    if not active or addon.WindowKind(window) == "demo" then
         if mark then mark:Hide() end
         return
     end
@@ -1816,7 +1898,8 @@ local function styleResize(window, active)
                 target = parentOf(target)
             end
         end
-        local lit = (window.isBeingSized or (hover and IsShiftKeyDown())) and true or false
+        if window.wimMaxDemo then hover = window.wimMaxDemo.scene == "resize" end
+        local lit = ((window.wimMaxDemo and hover) or window.isBeingSized or (hover and IsShiftKeyDown())) and true or false
         if mark.lit ~= lit then
             mark.lit = lit
             for _, stroke in ipairs(strokes) do
@@ -1824,9 +1907,9 @@ local function styleResize(window, active)
                 else stroke:SetVertexColor(0.70, 0.55, 0.36, 0.78) end
             end
         end
-        local visible = addon.Option("alwaysResize") or window.isBeingSized or (IsShiftKeyDown() and window:IsMouseOver())
+        local visible = addon.Option("alwaysResize", window) or window.isBeingSized or (IsShiftKeyDown() and window:IsMouseOver())
         mark:SetAlpha(visible and 1 or 0)
-        local tip = visible and hover and not window.isBeingSized
+        local tip = visible and hover and (not window.wimMaxDemo or window.wimMaxDemo.tip == "resize") and not window.isBeingSized
         if mark.hover ~= tip then
             mark.hover = tip
             if tip then
@@ -1928,6 +2011,8 @@ local function watchHeader(window)
             layoutNativeHeader(window)
         else
             addon.ClearWindowLock(window)
+            addon.CloseQuickSettings(window)
+            if window.wimMaxQuick then window.wimMaxQuick:Hide() end
             if window.wimMaxLock then window.wimMaxLock:Hide() end
             if window.wimMaxPin then
                 window.wimMaxPin:Hide()
@@ -1946,7 +2031,11 @@ local function watchHeader(window)
         local function queue()
             if queued then return end
             queued = true
-            C_Timer.After(0, function() queued = false refresh() end)
+            C_Timer.After(0, function()
+                queued = false
+                -- WIM may have returned this frame to the pool in the meantime.
+                if window.initialized then refresh() end
+            end)
         end
         window:HookScript("OnSizeChanged", queue)
         for _, field in ipairs({w.from, w.char_info}) do

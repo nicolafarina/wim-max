@@ -30,12 +30,13 @@ function ConvertTo-LuaString([string]$value) {
     '"' + $value.Replace('\','\\').Replace('"','\"').Replace("`n",'\n').Replace("`t",'\t') + '"'
 }
 
-# Store the complete entries in the addon. Markdown stays the source for both
-# the public release notes and the in-game version browser.
+# The public history always comes from CHANGELOG.md. Only the in-game
+# browser can substitute shorter sections, keyed by version and heading.
+$highlights = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'WHATS_NEW.md')).Replace("`r`n", "`n")
 $browserHistory = if ($IncludeUnreleased) { $history } else { $releaseHistory }
 $entries = [regex]::Matches($browserHistory, '(?ms)^## (?<version>\S+)(?<draft> \(Unreleased\))?[ \t]*\n(?<body>.*?)(?=^## |\z)')
 $lua = [Collections.Generic.List[string]]::new()
-$lua.Add('-- Generated from CHANGELOG.md by Build-Release.ps1.')
+$lua.Add('-- Generated from CHANGELOG.md and WHATS_NEW.md by Build-Release.ps1.')
 $lua.Add('local _, addon = ...')
 $lua.Add('addon.releaseHistory = {')
 $culture = [Globalization.CultureInfo]::InvariantCulture
@@ -57,18 +58,27 @@ foreach ($entry in $entries) {
         $body = $body.Substring($stamp.Length).Trim()
     }
 
+    $versionHighlights = [regex]::Match($highlights, '(?ms)^## ' + [regex]::Escape($number) + '[ \t]*\n(?<body>.*?)(?=^## |\z)')
+    foreach ($section in [regex]::Matches($versionHighlights.Groups['body'].Value, '(?ms)^### (?<title>[^\n]+)\n.*?(?=^### |\z)')) {
+        $title = $section.Groups['title'].Value.Trim()
+        $original = [regex]::Matches($body, '(?ms)^### ' + [regex]::Escape($title) + '[ \t]*\n.*?(?=^### |\z)')
+        if ($original.Count -ne 1) { throw "Expected one '$title' section for $number in CHANGELOG.md" }
+        $body = $body.Replace($original[0].Value, $section.Value.TrimEnd() + "`n`n")
+    }
+
     $lua.Add('        blocks = {')
-    # A heading occupies one line. Paragraphs and list items may wrap.
-    $blocks = [regex]::Matches($body, '(?m)^(?:### (?<heading>[^\n]+)|(?<bullet>[-*] )?(?<text>[^\n]+(?:\n(?![ \t]*$|### |[-*] )[^\n]+)*))')
+    # Section and feature headings occupy one line. Paragraphs and list items may wrap.
+    $blocks = [regex]::Matches($body, '(?m)^(?:(?<level>#{3,4}) (?<heading>[^\n]+)|(?<bullet>[-*] )?(?<text>[^\n]+(?:\n(?![ \t]*$|#{3,4} |[-*] )[^\n]+)*))')
     foreach ($block in $blocks) {
         if ($block.Groups['heading'].Success) {
-            $kind = 'heading'
+            $kind = if ($block.Groups['level'].Length -eq 4) { 'subheading' } else { 'heading' }
             $line = $block.Groups['heading'].Value
         } else {
             $kind = if ($block.Groups['bullet'].Success) { 'bullet' } else { 'text' }
             $line = $block.Groups['text'].Value -replace '\s*\n\s*',' '
         }
-        $line = $line.Trim().Replace('|', '||')
+        # Use a path separator supported by the game font.
+        $line = $line.Trim().Replace([char]0x2192, [char]'>').Replace('|', '||')
         $line = $line -replace '\*\*(.+?)\*\*','|cffffd98a$1|r' -replace '`([^`]+)`','$1'
         $lua.Add('            {"' + $kind + '", ' + (ConvertTo-LuaString $line) + '},')
     }
